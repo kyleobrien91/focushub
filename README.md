@@ -100,4 +100,4 @@ This project uses Husky for git hooks:
 
 ## TODO
 
-- Implement CI/CD builds on more generous CI providers (automatic GitHub Actions triggers are currently disabled).
+- Re-enable preview/production Cloudflare deployment workflows (or connect Cloudflare Workers Builds) when ready.
