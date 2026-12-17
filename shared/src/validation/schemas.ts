@@ -20,11 +20,14 @@ export const taskUpdateSchema = z.object({
 
 export const linkCreateSchema = z.object({
   label: z.string().min(1).max(100),
-  url: z.string().url().max(500),
+  url: z.string().max(500),
   kind: linkKindSchema.optional(),
   icon: z.string().max(4).optional(),
   category: z.string().max(50).optional()
-});
+}).refine((data) => {
+  if (data.kind === "psrun") return true;
+  try { new URL(data.url); return true; } catch { return false; }
+}, { message: "Invalid URL", path: ["url"] });
 
 export const bookSwapSchema = z.object({
   action: z.enum(["read", "skip"]).optional()
