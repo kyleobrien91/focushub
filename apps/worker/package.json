@@ -15,7 +15,8 @@
   "dependencies": {
     "@focushub/shared": "workspace:*",
     "@hono/zod-openapi": "^1.6.4",
-    "hono": "^4.7.0"
+    "hono": "^4.7.0",
+    "zod": "^3.23.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20250401.0",

@@ -1,0 +1,108 @@
+name: Repowise Evidence
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: repowise-evidence-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build @focushub/shared
+        run: pnpm --filter @focushub/shared build
+
+      - name: Measure @focushub/shared tests
+        run: >
+          pnpm --filter @focushub/shared exec vitest run
+          --reporter=default --reporter=junit --outputFile.junit=junit.xml
+
+      - name: Measure @focushub/web tests
+        run: >
+          pnpm --filter @focushub/web exec vitest run
+          --reporter=default --reporter=junit --outputFile.junit=junit.xml
+
+      - name: Measure @focushub/worker tests
+        run: >
+          pnpm --filter @focushub/worker exec vitest run
+          --reporter=default --reporter=junit --outputFile.junit=junit.xml
+
+      - name: Upload @focushub/shared runtime evidence to Repowise
+        if: always()
+        continue-on-error: true
+        env:
+          EVIDENCE: "shared/junit.xml"
+          WORKLOAD: "shared: vitest tests"
+          CLASS: "unit_test"
+          VALUE_KIND: ""
+        run: |
+          shopt -s globstar nullglob
+          files=()
+          for pattern in $EVIDENCE; do for f in $pattern; do [ -f "$f" ] && files+=(-F "evidence=@$f"); done; done
+          if [ ${#files[@]} -eq 0 ]; then echo "::warning::Repowise: no evidence file found at: $EVIDENCE"; exit 0; fi
+          if [ -n "$VALUE_KIND" ]; then files+=(-F "value_kind=$VALUE_KIND"); fi
+          token=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=repowise" | jq -r '.value // empty')
+          curl -sS --fail-with-body --max-time 120 -H "Authorization: Bearer $token" "${files[@]}" \
+            -F "repository=$GITHUB_REPOSITORY" -F "commit=$GITHUB_SHA" \
+            -F "workload=$WORKLOAD" -F "class=$CLASS" -F "environment=linux-ci" \
+            -F "checkout_root=$GITHUB_WORKSPACE" \
+            https://api.repowise.dev/ci/evidence \
+            || echo "::warning::Repowise: evidence upload failed; see the message above."
+
+      - name: Upload @focushub/web runtime evidence to Repowise
+        if: always()
+        continue-on-error: true
+        env:
+          EVIDENCE: "apps/web/junit.xml"
+          WORKLOAD: "apps/web: vitest tests"
+          CLASS: "unit_test"
+          VALUE_KIND: ""
+        run: |
+          shopt -s globstar nullglob
+          files=()
+          for pattern in $EVIDENCE; do for f in $pattern; do [ -f "$f" ] && files+=(-F "evidence=@$f"); done; done
+          if [ ${#files[@]} -eq 0 ]; then echo "::warning::Repowise: no evidence file found at: $EVIDENCE"; exit 0; fi
+          if [ -n "$VALUE_KIND" ]; then files+=(-F "value_kind=$VALUE_KIND"); fi
+          token=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=repowise" | jq -r '.value // empty')
+          curl -sS --fail-with-body --max-time 120 -H "Authorization: Bearer $token" "${files[@]}" \
+            -F "repository=$GITHUB_REPOSITORY" -F "commit=$GITHUB_SHA" \
+            -F "workload=$WORKLOAD" -F "class=$CLASS" -F "environment=linux-ci" \
+            -F "checkout_root=$GITHUB_WORKSPACE" \
+            https://api.repowise.dev/ci/evidence \
+            || echo "::warning::Repowise: evidence upload failed; see the message above."
+
+      - name: Upload @focushub/worker runtime evidence to Repowise
+        if: always()
+        continue-on-error: true
+        env:
+          EVIDENCE: "apps/worker/junit.xml"
+          WORKLOAD: "apps/worker: vitest tests"
+          CLASS: "unit_test"
+          VALUE_KIND: ""
+        run: |
+          shopt -s globstar nullglob
+          files=()
+          for pattern in $EVIDENCE; do for f in $pattern; do [ -f "$f" ] && files+=(-F "evidence=@$f"); done; done
+          if [ ${#files[@]} -eq 0 ]; then echo "::warning::Repowise: no evidence file found at: $EVIDENCE"; exit 0; fi
+          if [ -n "$VALUE_KIND" ]; then files+=(-F "value_kind=$VALUE_KIND"); fi
+          token=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=repowise" | jq -r '.value // empty')
+          curl -sS --fail-with-body --max-time 120 -H "Authorization: Bearer $token" "${files[@]}" \
+            -F "repository=$GITHUB_REPOSITORY" -F "commit=$GITHUB_SHA" \
+            -F "workload=$WORKLOAD" -F "class=$CLASS" -F "environment=linux-ci" \
+            -F "checkout_root=$GITHUB_WORKSPACE" \
+            https://api.repowise.dev/ci/evidence \
+            || echo "::warning::Repowise: evidence upload failed; see the message above."
