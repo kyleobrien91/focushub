@@ -1,5 +1,4 @@
 import { z } from "zod";
-import type { TaskBucket, TaskSource, LinkKind, BookStatus } from "../types/domain.js";
 
 export const taskBucketSchema = z.enum(["top3", "inbox", "action"]);
 export const taskSourceSchema = z.enum(["manual", "gmail"]);

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { Task, TaskBucket } from "./domain.js";
+import type { Task } from "./domain.js";
 
 describe("domain types", () => {
   it("Task type accepts valid bucket values", () => {

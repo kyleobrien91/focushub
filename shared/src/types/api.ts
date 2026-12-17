@@ -50,7 +50,8 @@ export interface BookListResponse {
 export interface BookSwapRequest { action?: "read" | "skip"; }
 export interface BookSwapResponse { ok: boolean; }
 
-export interface ReadingScheduleResponse extends ReadingSchedule {}
+// ReadingScheduleResponse is equivalent to ReadingSchedule, export the type directly
+export type ReadingScheduleResponse = ReadingSchedule;
 export interface ReadingBookSlotRequest {
   start: string;
   end: string;
