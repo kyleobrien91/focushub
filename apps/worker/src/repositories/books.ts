@@ -1,6 +1,6 @@
 // apps/worker/src/repositories/books.ts
 import type { D1Database } from "@cloudflare/workers-types";
-import type { Book, BookStatus } from "@focushub/shared/types";
+import type { BookStatus } from "@focushub/shared/types";
 
 export interface BookRow {
   id: number;

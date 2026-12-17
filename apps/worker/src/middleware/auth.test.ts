@@ -1,4 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+import type { Context } from "hono";
+import type { Env } from "../types/env.js";
 import { requireAuth, loginHandler, authStatusHandler } from "./auth.js";
 import { sha256Hex } from "../utils/crypto.js";
 
@@ -57,7 +59,7 @@ describe("auth middleware", () => {
   });
 });
 
-function createMockContext(env: Record<string, any>, cookies: Record<string, string> = {}) {
+function createMockContext(env: Partial<Env>, cookies: Record<string, string> = {}): Context<{ Bindings: Env }> {
   const cookieHeader = Object.entries(cookies)
     .map(([k, v]) => `${k}=${v}`)
     .join("; ");
@@ -83,5 +85,5 @@ function createMockContext(env: Record<string, any>, cookies: Record<string, str
     setCookie: vi.fn(),
     deleteCookie: vi.fn(),
     header: vi.fn()
-  } as any;
+  } as unknown as Context<{ Bindings: Env }>;
 }

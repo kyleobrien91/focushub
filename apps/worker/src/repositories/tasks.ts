@@ -1,6 +1,6 @@
 // apps/worker/src/repositories/tasks.ts
 import type { D1Database } from "@cloudflare/workers-types";
-import type { Task, TaskBucket, TaskSource } from "@focushub/shared/types";
+import type { TaskBucket, TaskSource } from "@focushub/shared/types";
 
 export interface TaskRow {
   id: number;

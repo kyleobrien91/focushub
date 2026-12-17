@@ -1,5 +1,4 @@
 import { html, render } from "../../utils/dom.js";
-import { booksStore } from "../../state/books.js";
 import { api } from "../../api/client.js";
 import { uiStore } from "../../state/ui.js";
 import type { Book } from "@focushub/shared/types";

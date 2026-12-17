@@ -38,7 +38,7 @@ describe("rotateBooks", () => {
       getQueuedCount: vi.fn().mockResolvedValue(0),
       findNextQueued: vi.fn().mockResolvedValue(null),
     });
-    const result = await rotateBooks(mockRepo as any);
+    const result = await rotateBooks(mockRepo as unknown as Parameters<typeof rotateBooks>[0]);
     expect(result.rotated).toBe(true);
     expect(mockRepo.updateStatus).toHaveBeenCalledWith(1, "queued", expect.any(String));
   });
@@ -49,7 +49,7 @@ describe("rotateBooks", () => {
       findActive: vi.fn().mockResolvedValue([{ id: 1, selected_at: recentDate, status: "active" } as BookRow]),
       countActive: vi.fn().mockResolvedValue(1),
     });
-    const result = await rotateBooks(mockRepo as any);
+    const result = await rotateBooks(mockRepo as unknown as Parameters<typeof rotateBooks>[0]);
     expect(result.rotated).toBe(false);
     expect(mockRepo.updateStatus).not.toHaveBeenCalled();
   });
@@ -65,7 +65,7 @@ describe("rotateBooks", () => {
       getQueuedCount: vi.fn().mockResolvedValue(0),
       findNextQueued: vi.fn().mockResolvedValue(null),
     });
-    const result = await rotateBooks(mockRepo as any);
+    const result = await rotateBooks(mockRepo as unknown as Parameters<typeof rotateBooks>[0]);
     expect(result.rotated).toBe(true);
     expect(mockRepo.updateStatus).toHaveBeenCalledTimes(2);
     expect(mockRepo.updateStatus).toHaveBeenCalledWith(1, "queued", expect.any(String));
@@ -85,7 +85,7 @@ describe("rotateBooks", () => {
         .mockResolvedValueOnce({ id: 3 })
         .mockResolvedValueOnce({ id: 4 }),
     });
-    const result = await rotateBooks(mockRepo as any);
+    const result = await rotateBooks(mockRepo as unknown as Parameters<typeof rotateBooks>[0]);
     expect(result.rotated).toBe(true);
     expect(mockRepo.updateStatus).toHaveBeenCalledWith(3, "active", expect.any(String));
     expect(mockRepo.updateStatus).toHaveBeenCalledWith(4, "active", expect.any(String));
@@ -103,7 +103,7 @@ describe("rotateBooks", () => {
       getQueuedCount: vi.fn().mockResolvedValue(5),
       findNextQueued: vi.fn().mockResolvedValue({ id: 3 }),
     });
-    const result = await rotateBooks(mockRepo as any);
+    const result = await rotateBooks(mockRepo as unknown as Parameters<typeof rotateBooks>[0]);
     expect(result.rotated).toBe(true);
     expect(mockRepo.updateStatus).toHaveBeenCalledTimes(1);
     expect(mockRepo.updateStatus).toHaveBeenCalledWith(3, "active", expect.any(String));
@@ -117,7 +117,7 @@ describe("rotateBooks", () => {
       getQueuedCount: vi.fn().mockResolvedValue(0),
       findNextQueued: vi.fn().mockResolvedValue(null),
     });
-    const result = await rotateBooks(mockRepo as any);
+    const result = await rotateBooks(mockRepo as unknown as Parameters<typeof rotateBooks>[0]);
     expect(result.rotated).toBe(false);
     expect(mockRepo.updateStatus).not.toHaveBeenCalledWith(expect.any(Number), "active", expect.any(String));
   });
@@ -131,7 +131,7 @@ describe("rotateBooks", () => {
       getQueuedCount: vi.fn().mockResolvedValue(0),
       findNextQueued: vi.fn().mockResolvedValue(null),
     });
-    const result = await rotateBooks(mockRepo as any);
+    const result = await rotateBooks(mockRepo as unknown as Parameters<typeof rotateBooks>[0]);
     expect(result.rotated).toBe(false);
     expect(result.activeBooks).toBe(activeBooks);
   });
@@ -146,7 +146,7 @@ describe("rotateBooks", () => {
       getQueuedCount: vi.fn().mockResolvedValue(1),
       findNextQueued: vi.fn().mockResolvedValue({ id: 2 }),
     });
-    const result = await rotateBooks(mockRepo as any);
+    const result = await rotateBooks(mockRepo as unknown as Parameters<typeof rotateBooks>[0]);
     expect(result.rotated).toBe(true);
     expect(result.activeBooks[0].id).toBe(2);
     expect(result.activeBooks[0].status).toBe("active");

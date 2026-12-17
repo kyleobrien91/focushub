@@ -1,12 +1,13 @@
 // apps/worker/src/repositories/books.test.ts
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Miniflare } from "miniflare";
+import type { D1Database } from "@cloudflare/workers-types";
 import { BooksRepository } from "./books.js";
 
 describe("BooksRepository", () => {
   let repo: BooksRepository;
   let mf: Miniflare;
-  let db: any;
+  let db: D1Database;
 
   beforeEach(async () => {
     mf = new Miniflare({

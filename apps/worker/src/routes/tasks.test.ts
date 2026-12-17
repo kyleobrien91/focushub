@@ -1,14 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 import { registerTasksRoutes } from "./tasks.js";
-import { TasksRepository } from "../repositories/tasks.js";
 import type { Env } from "../types/env.js";
 
 describe("Tasks routes", () => {
-  let app: Hono<{ Bindings: Env }>;
-  let repo: TasksRepository;
+  let app: any;
   let mf: any;
-  let db: any;
   let env: Env;
 
   beforeEach(async () => {
@@ -16,14 +13,15 @@ describe("Tasks routes", () => {
     mf = new Miniflare({
       modules: true,
       script: `export default { fetch() { return new Response("ok") } }`,
-      d1Databases: { DB: "test" },
+      d1Databases: { DB: "test-db" },
       compatibilityDate: "2026-12-16",
     });
-    db = await mf.getD1Database("DB");
-    await db.exec("CREATE TABLE tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, bucket TEXT NOT NULL DEFAULT 'inbox', source TEXT NOT NULL DEFAULT 'manual', source_ref TEXT, done INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')), completed_at TEXT)");
-    repo = new TasksRepository(db);
+    const db = await mf.getD1Database("DB");
+    await db.exec(`
+      CREATE TABLE tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, bucket TEXT NOT NULL DEFAULT 'inbox', source TEXT NOT NULL DEFAULT 'manual', source_ref TEXT, done INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')), completed_at TEXT);
+    `);
     app = new Hono<{ Bindings: Env }>();
-    env = { DB: db, DASHBOARD_PIN: "", GMAIL_BRIDGE_URL: "", GMAIL_BRIDGE_TOKEN: "" };
+    env = { DB: db };
     registerTasksRoutes(app);
   });
 

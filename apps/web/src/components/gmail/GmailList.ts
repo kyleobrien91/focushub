@@ -1,7 +1,4 @@
-import { html, render } from "../../utils/dom.js";
 import { gmailStore } from "../../state/gmail.js";
-import { api } from "../../api/client.js";
-import { uiStore } from "../../state/ui.js";
 import { GmailItem } from "./GmailItem.js";
 
 export class GmailList {

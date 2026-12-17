@@ -1,11 +1,13 @@
 // apps/worker/src/repositories/tasks.test.ts
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import type { D1Database } from "@cloudflare/workers-types";
+import type { Miniflare } from "miniflare";
 import { TasksRepository } from "./tasks.js";
 
 describe("TasksRepository", () => {
   let repo: TasksRepository;
-  let mf: any;
-  let db: any;
+  let mf: Miniflare;
+  let db: D1Database;
 
   beforeEach(async () => {
     const { Miniflare } = await import("miniflare");

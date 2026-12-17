@@ -2,7 +2,6 @@ import { html, render } from "../../utils/dom.js";
 import { Clock } from "./Clock.js";
 import { TimerWidget } from "./TimerWidget.js";
 import { FocusModeToggle } from "./FocusModeToggle.js";
-import { uiStore } from "../../state/ui.js";
 
 export class Header {
   constructor(private container: HTMLElement) {}

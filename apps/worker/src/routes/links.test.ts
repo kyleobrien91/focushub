@@ -1,14 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 import { registerLinksRoutes } from "./links.js";
-import { LinksRepository } from "../repositories/links.js";
 import type { Env } from "../types/env.js";
+import type { LinkRow } from "../repositories/links.js";
+import type { Miniflare } from "miniflare";
 
 describe("Links routes", () => {
   let app: Hono<{ Bindings: Env }>;
-  let repo: LinksRepository;
-  let mf: any;
-  let db: any;
+  let mf: Miniflare;
   let env: Env;
 
   beforeEach(async () => {
@@ -19,9 +18,8 @@ describe("Links routes", () => {
       d1Databases: { DB: "test" },
       compatibilityDate: "2026-12-16",
     });
-    db = await mf.getD1Database("DB");
-    await db.exec("CREATE TABLE links (id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT NOT NULL, url TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'web', icon TEXT NOT NULL DEFAULT '🔗', category TEXT NOT NULL DEFAULT 'Quick Links', sort_order INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')))");
-    repo = new LinksRepository(db);
+    const db = await mf.getD1Database("DB");
+    await db.exec("CREATE TABLE links (id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT NOT NULL, url TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'web', icon TEXT NOT NULL DEFAULT '??', category TEXT NOT NULL DEFAULT 'Quick Links', sort_order INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')))");
     app = new Hono<{ Bindings: Env }>();
     env = { DB: db, DASHBOARD_PIN: "", GMAIL_BRIDGE_URL: "", GMAIL_BRIDGE_TOKEN: "" };
     registerLinksRoutes(app);
@@ -71,6 +69,6 @@ describe("Links routes", () => {
 
     const getRes = await makeRequest("/api/links");
     const { links } = await getRes.json();
-    expect(links.find((l: any) => l.id === link.id)).toBeUndefined();
+    expect(links.find((l: LinkRow) => l.id === link.id)).toBeUndefined();
   });
 });

@@ -1,5 +1,5 @@
-import { createStore, Store } from "./store.js";
-import type { Task, TaskBucket } from "@focushub/shared/types";
+import { createStore } from "./store.js";
+import type { Task } from "@focushub/shared/types";
 
 interface TasksState {
   tasks: Task[];

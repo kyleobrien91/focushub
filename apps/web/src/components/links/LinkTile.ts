@@ -1,5 +1,4 @@
 import { html, render } from "../../utils/dom.js";
-import { linksStore } from "../../state/links.js";
 import { api } from "../../api/client.js";
 import { uiStore } from "../../state/ui.js";
 import type { Link } from "@focushub/shared/types";

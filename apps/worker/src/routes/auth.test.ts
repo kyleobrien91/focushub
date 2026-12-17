@@ -2,11 +2,13 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 import { registerAuthRoutes } from "./auth.js";
 import type { Env } from "../types/env.js";
+import type { D1Database } from "@cloudflare/workers-types";
+import type { Miniflare } from "miniflare";
 
 describe("Auth routes", () => {
   let app: Hono<{ Bindings: Env }>;
-  let mf: any;
-  let db: any;
+  let mf: Miniflare;
+  let db: D1Database;
   let env: Env;
   let envNoPin: Env;
 

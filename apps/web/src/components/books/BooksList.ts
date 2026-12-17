@@ -1,9 +1,5 @@
-import { html, render } from "../../utils/dom.js";
 import { booksStore } from "../../state/books.js";
-import { api } from "../../api/client.js";
-import { uiStore } from "../../state/ui.js";
 import { BookItem } from "./BookItem.js";
-import { ReadingNudge } from "./ReadingNudge.js";
 
 export class BooksList {
   constructor(private container: HTMLElement) {}

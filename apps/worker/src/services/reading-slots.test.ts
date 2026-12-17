@@ -1,17 +1,8 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { findReadingSlot } from "./reading-slots.js";
-import type { CalendarEvent, ReadingSlot } from "@focushub/shared/types";
+import type { CalendarEvent } from "@focushub/shared/types";
 
 describe("findReadingSlot", () => {
-  // Helper to create a fixed "now" for deterministic tests
-  const fixedNow = new Date("2024-01-15T10:00:00.000Z"); // Monday 10:00 AM
-  const fixedNowMs = fixedNow.getTime();
-
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(fixedNow);
-  });
-
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -31,10 +22,13 @@ describe("findReadingSlot", () => {
   });
 
   it("finds slot at start of day when no events", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2024-01-15T10:00:00.000Z"));
     const result = findReadingSlot([]);
     expect(result).not.toBeNull();
     expect(result?.minutes).toBe(25); // ideal duration
     expect(result?.start).toContain("10:00"); // rounded to 5-min boundary
+    vi.useRealTimers();
   });
 
   it("finds slot between two events", () => {
@@ -77,8 +71,11 @@ describe("findReadingSlot", () => {
 
   it("rounds cursor to next 5-minute boundary", () => {
     // 10:00:00 -> should round to 10:00
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2024-01-15T10:00:00.000Z"));
     const result = findReadingSlot([]);
     expect(result?.start).toMatch(/T10:00:00/);
+    vi.useRealTimers();
   });
 
   it("uses 20 min minimum gap and 25 min ideal duration", () => {

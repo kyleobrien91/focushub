@@ -1,6 +1,6 @@
 // apps/worker/src/repositories/links.ts
 import type { D1Database } from "@cloudflare/workers-types";
-import type { Link, LinkKind } from "@focushub/shared/types";
+import type { LinkKind } from "@focushub/shared/types";
 
 export interface LinkRow {
   id: number;

@@ -1,6 +1,5 @@
 import { tasksStore } from "../../state/tasks.js";
 import { TaskItem } from "./TaskItem.js";
-import type { Task } from "@focushub/shared/types";
 
 export class TaskList {
   constructor(private container: HTMLElement) {}

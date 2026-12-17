@@ -1,6 +1,10 @@
 import { html, render } from "../../utils/dom.js";
 import { api } from "../../api/client.js";
-import { uiStore } from "../../state/ui.js";
+import { tasksStore } from "../../state/tasks.js";
+import { linksStore } from "../../state/links.js";
+import { gmailStore } from "../../state/gmail.js";
+import { booksStore } from "../../state/books.js";
+import { readingStore } from "../../state/reading.js";
 
 export class AuthModal {
   constructor(private container: HTMLElement) {}
@@ -43,13 +47,6 @@ export class AuthModal {
   }
 
   private async bootData() {
-    const { tasksStore } = await import("../../state/tasks.js");
-    const { linksStore } = await import("../../state/links.js");
-    const { gmailStore } = await import("../../state/gmail.js");
-    const { booksStore } = await import("../../state/books.js");
-    const { readingStore } = await import("../../state/reading.js");
-    const { api } = await import("../../api/client.js");
-
     const [tasks, links, gmail, books, reading] = await Promise.all([
       api.tasks.list(),
       api.links.list(),
@@ -58,10 +55,10 @@ export class AuthModal {
       api.reading.schedule(),
     ]);
 
-    (await import("../../state/tasks.js")).tasksStore.setTasks(tasks.tasks);
-    (await import("../../state/links.js")).linksStore.setLinks(links.links);
-    (await import("../../state/gmail.js")).gmailStore.setGmail(gmail);
-    (await import("../../state/books.js")).booksStore.setBooks(books.books);
-    (await import("../../state/reading.js")).readingStore.setSchedule(reading);
+    tasksStore.setTasks(tasks.tasks);
+    linksStore.setLinks(links.links);
+    gmailStore.setGmail(gmail);
+    booksStore.setBooks(books.books);
+    readingStore.setSchedule(reading);
   }
 }

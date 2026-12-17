@@ -38,7 +38,7 @@ describe("GmailBridgeClient", () => {
     });
 
     it("returns demo messages when URL is undefined", async () => {
-      client = new GmailBridgeClient({ url: undefined as any });
+      client = new GmailBridgeClient({ url: undefined as unknown as string });
       const result = await client.fetchMessages();
       expect(result.configured).toBe(false);
       expect(result.messages).toHaveLength(2);

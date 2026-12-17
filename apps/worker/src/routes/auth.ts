@@ -1,6 +1,5 @@
-import { z } from "zod";
 import { authLoginSchema } from "@focushub/shared/validation";
-import { loginHandler, logoutHandler, authStatusHandler, requireAuth } from "../middleware/auth.js";
+import { loginHandler, logoutHandler, authStatusHandler } from "../middleware/auth.js";
 import type { Context, Hono } from "hono";
 import type { Env } from "../types/env.js";
 

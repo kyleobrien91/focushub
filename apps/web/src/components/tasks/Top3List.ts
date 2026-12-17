@@ -1,9 +1,6 @@
 import { html, render } from "../../utils/dom.js";
 import { tasksStore } from "../../state/tasks.js";
-import { api } from "../../api/client.js";
-import { uiStore } from "../../state/ui.js";
 import { TaskItem } from "./TaskItem.js";
-import type { Task } from "@focushub/shared/types";
 
 export class Top3List {
   constructor(private container: HTMLElement) {}
