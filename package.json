@@ -1,6 +1,7 @@
 {
   "name": "focushub",
   "private": true,
+  "type": "module",
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev",
@@ -11,15 +12,20 @@
     "prepare": "husky install"
   },
   "devDependencies": {
-    "turbo": "^2.0.0",
-    "typescript": "^5.8.0",
+    "@commitlint/cli": "^19.0.0",
+    "@commitlint/config-conventional": "^19.0.0",
+    "@eslint/js": "^10.0.1",
     "eslint": "^9.0.0",
-    "prettier": "^3.3.0",
+    "eslint-config-prettier": "^10.2.0",
     "husky": "^9.0.0",
     "lint-staged": "^15.0.0",
-    "@commitlint/cli": "^19.0.0",
-    "@commitlint/config-conventional": "^19.0.0"
+    "prettier": "^3.3.0",
+    "turbo": "^2.0.0",
+    "typescript": "^5.8.0",
+    "typescript-eslint": "^8.76.0"
   },
   "packageManager": "pnpm@9.0.0",
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  }
 }
