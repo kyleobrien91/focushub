@@ -5,6 +5,7 @@
     "bradlc.vscode-tailwindcss",
     "astro-build.astro-vscode",
     "cloudflare.cloudflare-workers",
-    "ms-vscode.vscode-typescript-next"
+    "ms-vscode.vscode-typescript-next",
+    "repowise-dev.repowise"
   ]
 }

@@ -9,7 +9,8 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "format": "prettier --write .",
-    "prepare": "husky install"
+    "prepare": "husky install",
+    "repowise:serve": "repowise serve"
   },
   "devDependencies": {
     "@changesets/cli": "^3.2.0",
