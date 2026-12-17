@@ -1,5 +1,17 @@
 // Extracted from current src/index.ts interfaces
 export type TaskBucket = "top3" | "inbox" | "action";
+
+/**
+ * Cloudflare Worker environment bindings.
+ * Uses global types from @cloudflare/workers-types
+ */
+export interface Env {
+  DB: D1Database;
+  ASSETS: Fetcher;
+  DASHBOARD_PIN?: string;
+  GMAIL_BRIDGE_URL?: string;
+  GMAIL_BRIDGE_TOKEN?: string;
+}
 export type TaskSource = "manual" | "gmail";
 export type LinkKind = "web" | "psrun";
 export type BookStatus = "active" | "queued" | "read";
