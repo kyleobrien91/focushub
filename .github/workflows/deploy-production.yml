@@ -1,7 +1,7 @@
 name: Deploy Production
+# TODO: Implement building on more generous CI providers; automatic GitHub Actions triggers disabled for now.
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
   deployments: write

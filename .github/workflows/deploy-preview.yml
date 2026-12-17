@@ -1,7 +1,7 @@
 name: Deploy Preview
+# TODO: Implement building on more generous CI providers; automatic GitHub Actions triggers disabled for now.
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
+  workflow_dispatch:
 permissions:
   contents: read
   deployments: write

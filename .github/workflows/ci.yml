@@ -1,5 +1,7 @@
 name: CI
-on: [push, pull_request]
+# TODO: Implement building on more generous CI providers; automatic GitHub Actions triggers disabled for now.
+on:
+  workflow_dispatch:
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true

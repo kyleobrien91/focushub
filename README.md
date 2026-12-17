@@ -97,3 +97,7 @@ This project uses Husky for git hooks:
 ## License
 
 [MIT](LICENSE)
+
+## TODO
+
+- Implement CI/CD builds on more generous CI providers (automatic GitHub Actions triggers are currently disabled).
