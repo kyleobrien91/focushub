@@ -1,0 +1,1 @@
+console.log("FocusHub web app initialized");
