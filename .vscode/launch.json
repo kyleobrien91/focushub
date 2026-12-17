@@ -1,0 +1,19 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug Worker (wrangler dev)",
+      "type": "node",
+      "request": "launch",
+      "command": "pnpm --filter @focushub/worker dev",
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "Debug Web (astro dev)",
+      "type": "node",
+      "request": "launch",
+      "command": "pnpm --filter @focushub/web dev",
+      "cwd": "${workspaceFolder}"
+    }
+  ]
+}

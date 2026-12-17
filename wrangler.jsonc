@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "adhd-dashboard",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-16",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "adhd-dashboard-db",
+      "database_id": "c26cb937-7bab-4d38-b2c1-914e90f944a0"
+    }
+  ]
+}

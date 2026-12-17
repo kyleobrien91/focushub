@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FocusHub — Personal Command Center</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Optional PIN Lock Overlay -->
+  <div id="auth-overlay" class="overlay hidden">
+    <form id="auth-form" class="modal card">
+      <h2>🔒 Unlock FocusHub</h2>
+      <p class="muted">Enter your dashboard PIN to continue.</p>
+      <input id="auth-pin" type="password" placeholder="Enter PIN..." autocomplete="current-password" required />
+      <p id="auth-error" class="error hidden"></p>
+      <button type="submit" class="btn btn-primary">Unlock</button>
+    </form>
+  </div>
+
+  <!-- Gmail Setup Modal -->
+  <div id="gmail-modal" class="overlay hidden">
+    <div class="modal card">
+      <div class="modal-header">
+        <h2>📧 Connect Gmail (3-Min Bridge)</h2>
+        <button id="close-gmail-modal" class="btn-icon" aria-label="Close">✕</button>
+      </div>
+      <ol class="setup-steps">
+        <li>Open <a href="https://script.google.com" target="_blank" rel="noopener">script.google.com</a> and create a new project.</li>
+        <li>Paste the contents of <code>gmail-bridge/Code.gs</code> from your project folder.</li>
+        <li>Set your own secret token in <code>BRIDGE_TOKEN</code> inside <code>Code.gs</code>.</li>
+        <li>Click <strong>Deploy → New deployment → Web app</strong> (Execute as: <em>Me</em>, Who has access: <em>Anyone</em>).</li>
+        <li>Save the Web App URL and token in your Cloudflare Worker secrets:
+          <pre><code>wrangler secret put GMAIL_BRIDGE_URL
+wrangler secret put GMAIL_BRIDGE_TOKEN</code></pre>
+        </li>
+      </ol>
+      <button id="close-gmail-modal-btn" class="btn btn-primary">Got it</button>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Header: Time Awareness + Focus Timer + Focus Mode -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo">✦</span>
+        <div>
+          <h1>FocusHub</h1>
+          <div class="time-meta">
+            <span id="clock">--:--</span>
+            <span class="dot">•</span>
+            <span id="day-progress-text">--% of day left</span>
+          </div>
+          <div class="day-bar" title="Daylight / waking hours progress">
+            <div id="day-bar-fill" class="day-bar-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="timer-widget" aria-label="Focus Timer">
+          <span id="timer-display" class="timer-display">25:00</span>
+          <div class="timer-presets">
+            <button class="chip" data-mins="15">15m</button>
+            <button class="chip active" data-mins="25">25m</button>
+            <button class="chip" data-mins="45">45m</button>
+          </div>
+          <button id="timer-toggle" class="btn btn-primary btn-sm">Start</button>
+          <button id="timer-reset" class="btn btn-ghost btn-sm" title="Reset timer">↺</button>
+        </div>
+
+        <button id="focus-mode-btn" class="btn btn-ghost" title="Hide everything except Today's Top 3">
+          🎯 Focus Mode
+        </button>
+      </div>
+    </header>
+
+    <!-- Calm Visual Banner -->
+    <div class="hero-banner">
+      <img src="/banner.jpg" alt="Calm midnight focus banner" />
+      <div class="hero-banner-caption">
+        <span>✨ One thing at a time. Start small, build momentum.</span>
+      </div>
+    </div>
+
+    <!-- Quick Capture Bar (Always visible, '/' shortcut) -->
+    <section class="capture-section">
+      <form id="capture-form" class="capture-bar">
+        <input
+          id="capture-input"
+          type="text"
+          placeholder="Brain dump or quick task... (press / to focus)"
+          autocomplete="off"
+          required
+        />
+        <select id="capture-bucket" aria-label="Target list">
+          <option value="top3">⭐ Top 3</option>
+          <option value="action">⚡ Action Item</option>
+          <option value="inbox" selected>📥 Brain Dump</option>
+        </select>
+        <button type="submit" class="btn btn-primary">Add</button>
+      </form>
+      <div id="toast" class="toast hidden" role="status"></div>
+    </section>
+
+    <!-- Main Dashboard Grid -->
+    <main class="grid">
+      <!-- Left Column: Top 3 + Tasks -->
+      <div class="col-main">
+        <!-- Today's Top 3 -->
+        <section class="card focus-card">
+          <div class="card-header">
+            <div>
+              <h2>⭐ Today's Top 3</h2>
+              <p class="muted">Pick up to 3 wins. Ignore the rest until these are done.</p>
+            </div>
+            <span id="top3-badge" class="badge">0 / 3</span>
+          </div>
+          <ul id="top3-list" class="task-list"></ul>
+        </section>
+
+        <!-- Action Items & Brain Dump Inbox -->
+        <section class="card secondary-panel">
+          <div class="card-header">
+            <div class="tabs" role="tablist">
+              <button class="tab active" data-tab="action" role="tab">⚡ Action Items <span id="action-count" class="count-pill">0</span></button>
+              <button class="tab" data-tab="inbox" role="tab">📥 Brain Dump <span id="inbox-count" class="count-pill">0</span></button>
+            </div>
+            <button id="clear-done-btn" class="btn btn-ghost btn-sm">Clear Done</button>
+          </div>
+          <ul id="secondary-task-list" class="task-list"></ul>
+        </section>
+
+        <!-- Reading & Audiobooks (30-Day Rotation + Schedule Nudge) -->
+        <section class="card secondary-panel">
+          <div class="card-header">
+            <div>
+              <h2>🎧 Top 3 Audiobooks</h2>
+              <p class="muted">Refreshes every 30 days • Southwark Libraries uses <a href="https://southwark.borrowbox.com/" target="_blank" rel="noopener">BorrowBox</a> (no public API)</p>
+            </div>
+            <span class="badge">30-Day Picks</span>
+          </div>
+
+          <div id="reading-nudge" class="reading-nudge">
+            <div class="reading-nudge-text" id="reading-nudge-text">Checking your schedule for a reading window...</div>
+            <div class="reading-nudge-actions">
+              <button id="reading-timer-btn" class="btn btn-primary btn-sm">▶ 20m Listen</button>
+              <button id="reading-book-btn" class="btn btn-ghost btn-sm hidden">📅 Book Slot</button>
+            </div>
+          </div>
+
+          <ul id="books-list" class="books-list"></ul>
+        </section>
+      </div>
+
+      <!-- Right Column: Launchers + Gmail -->
+      <div class="col-side secondary-panel">
+        <!-- Quick Launchers (Web Links + Local PowerShell Scripts) -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2>🚀 Launchers & Scripts</h2>
+              <p class="muted">Web links & local <code>psrun://</code> PowerShell scripts</p>
+            </div>
+            <button id="toggle-add-link" class="btn btn-ghost btn-sm">+ Add</button>
+          </div>
+
+          <form id="add-link-form" class="inline-form hidden">
+            <input id="link-label" type="text" placeholder="Label (e.g. Backup PC)" required />
+            <input id="link-url" type="text" placeholder="https://... or script-id" required />
+            <div class="inline-row">
+              <select id="link-kind">
+                <option value="web">🔗 Web Link</option>
+                <option value="psrun">⚡ PowerShell (psrun://)</option>
+              </select>
+              <input id="link-icon" type="text" placeholder="Icon" value="⚡" maxlength="4" style="width: 64px;" />
+              <button type="submit" class="btn btn-primary btn-sm">Save</button>
+            </div>
+          </form>
+
+          <div id="links-grid" class="links-grid"></div>
+        </section>
+
+        <!-- Gmail Monitor -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2>📧 Gmail Triage</h2>
+              <p class="muted" id="gmail-status-text">Unread & important messages</p>
+            </div>
+            <div class="header-actions">
+              <button id="gmail-setup-btn" class="btn btn-ghost btn-sm hidden">Setup</button>
+              <button id="gmail-refresh-btn" class="btn btn-ghost btn-sm" title="Refresh Gmail">↻</button>
+            </div>
+          </div>
+          <ul id="gmail-list" class="gmail-list"></ul>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="/app.js" type="module"></script>
+</body>
+</html>
