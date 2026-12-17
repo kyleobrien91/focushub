@@ -17,16 +17,6 @@ export async function requireAuth(c: Context<{ Bindings: Env }>, next: Next): Pr
   return next();
 }
 
-export async function optionalAuth(c: Context<{ Bindings: Env; Variables: { authenticated: boolean } }>, next: Next): Promise<Response | void> {
-  const pin = c.env.DASHBOARD_PIN;
-  if (!pin) return next();
-
-  const cookieVal = getCookie(c, SESSION_COOKIE);
-  const expected = await sha256Hex(`adhd-dash:${pin}`);
-  c.set("authenticated", cookieVal === expected);
-  return next();
-}
-
 export async function loginHandler(c: Context<{ Bindings: Env }>): Promise<Response> {
   const pin = c.env.DASHBOARD_PIN;
   if (!pin) return c.json({ ok: true });
