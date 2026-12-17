@@ -24,6 +24,8 @@ jobs:
           node-version: 20
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Build @focushub/shared
+        run: pnpm --filter @focushub/shared build
 
       - name: Run @focushub/shared tests with coverage
         run: >
