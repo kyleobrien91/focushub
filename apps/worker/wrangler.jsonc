@@ -18,5 +18,45 @@
     "DASHBOARD_PIN": "",
     "GMAIL_BRIDGE_URL": "",
     "GMAIL_BRIDGE_TOKEN": ""
+  },
+  "env": {
+    "preview": {
+      "name": "adhd-dashboard-preview",
+      "assets": {
+        "directory": "../../public",
+        "binding": "ASSETS"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "adhd-dashboard-db",
+          "database_id": "c26cb937-7bab-4d38-b2c1-914e90f944a0"
+        }
+      ],
+      "vars": {
+        "DASHBOARD_PIN": "",
+        "GMAIL_BRIDGE_URL": "",
+        "GMAIL_BRIDGE_TOKEN": ""
+      }
+    },
+    "production": {
+      "name": "adhd-dashboard",
+      "assets": {
+        "directory": "../../public",
+        "binding": "ASSETS"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "adhd-dashboard-db",
+          "database_id": "c26cb937-7bab-4d38-b2c1-914e90f944a0"
+        }
+      ],
+      "vars": {
+        "DASHBOARD_PIN": "",
+        "GMAIL_BRIDGE_URL": "",
+        "GMAIL_BRIDGE_TOKEN": ""
+      }
+    }
   }
 }
