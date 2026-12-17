@@ -10,12 +10,31 @@ import {
 } from "./middleware/auth.js";
 import { validateEnv } from "./config/env.js";
 import { BOOK_ROTATION_DAYS, LIBRARY_NAME, BORROWBOX_URL } from "./config/constants.js";
+import { TasksRepository } from "./repositories/tasks.js";
+import { LinksRepository } from "./repositories/links.js";
+import { BooksRepository } from "./repositories/books.js";
+import { findReadingSlot } from "./services/reading-slots.js";
+import { rotateBooks } from "./services/book-rotation.js";
+import { GmailBridgeClient } from "./services/gmail-bridge.js";
 import type { Env } from "./types/env.js";
 import type { Task, Link, Book, GmailMessage, CalendarEvent, ReadingSlot } from "@focushub/shared/types";
 
-validateEnv({} as Env); // Runtime validation happens on first request via middleware
+validateEnv({} as Env);
 
 const app = new Hono<{ Bindings: Env }>();
+
+// Initialize repositories and services lazily per request
+function getRepos(c: any) {
+  return {
+    tasksRepo: new TasksRepository(c.env.DB),
+    linksRepo: new LinksRepository(c.env.DB),
+    booksRepo: new BooksRepository(c.env.DB),
+    gmailBridge: new GmailBridgeClient({
+      url: c.env.GMAIL_BRIDGE_URL,
+      token: c.env.GMAIL_BRIDGE_TOKEN,
+    }),
+  };
+}
 
 // Global middleware
 app.use("*", corsMiddleware);
@@ -50,16 +69,13 @@ app.use("/api/reading*", requireAuth);
  * Tasks API
  */
 app.get("/api/tasks", async (c) => {
-  const { results } = await c.env.DB.prepare(
-    `SELECT id, title, bucket, source, source_ref, done, created_at, completed_at
-     FROM tasks
-     ORDER BY done ASC, id DESC
-     LIMIT 200`
-  ).all<Task>();
-  return c.json({ tasks: results });
+  const { tasksRepo } = getRepos(c);
+  const tasks = await tasksRepo.findAll();
+  return c.json({ tasks });
 });
 
 app.post("/api/tasks", async (c) => {
+  const { tasksRepo } = getRepos(c);
   const body = await c.req.json<{
     title?: string;
     bucket?: "top3" | "inbox" | "action";
@@ -77,10 +93,8 @@ app.post("/api/tasks", async (c) => {
     : "inbox";
 
   if (bucket === "top3") {
-    const countRow = await c.env.DB.prepare(
-      "SELECT COUNT(*) as cnt FROM tasks WHERE bucket = 'top3' AND done = 0"
-    ).first<{ cnt: number }>();
-    if ((countRow?.cnt ?? 0) >= 3) {
+    const count = await tasksRepo.countActiveTop3();
+    if (count >= 3) {
       return c.json(
         { error: "Today's Top 3 already has 3 active tasks. Complete or move one first!" },
         400
@@ -91,26 +105,18 @@ app.post("/api/tasks", async (c) => {
   const source = body.source === "gmail" ? "gmail" : "manual";
   const sourceRef = body.source_ref ?? null;
 
-  const result = await c.env.DB.prepare(
-    `INSERT INTO tasks (title, bucket, source, source_ref)
-     VALUES (?, ?, ?, ?)
-     RETURNING id, title, bucket, source, source_ref, done, created_at, completed_at`
-  )
-    .bind(title, bucket, source, sourceRef)
-    .first<Task>();
-
-  return c.json({ task: result }, 201);
+  const task = await tasksRepo.create({ title, bucket, source, source_ref: sourceRef });
+  return c.json({ task }, 201);
 });
 
 app.patch("/api/tasks/:id", async (c) => {
+  const { tasksRepo } = getRepos(c);
   const id = Number(c.req.param("id"));
   if (!Number.isInteger(id) || id <= 0) {
     return c.json({ error: "Invalid task ID" }, 400);
   }
 
-  const existing = await c.env.DB.prepare("SELECT * FROM tasks WHERE id = ?")
-    .bind(id)
-    .first<Task>();
+  const existing = await tasksRepo.findById(id);
   if (!existing) {
     return c.json({ error: "Task not found" }, 404);
   }
@@ -135,12 +141,8 @@ app.patch("/api/tasks/:id", async (c) => {
     body.done !== undefined ? (body.done ? 1 : 0) : existing.done;
 
   if (nextBucket === "top3" && nextDone === 0 && (existing.bucket !== "top3" || existing.done === 1)) {
-    const countRow = await c.env.DB.prepare(
-      "SELECT COUNT(*) as cnt FROM tasks WHERE bucket = 'top3' AND done = 0 AND id != ?"
-    )
-      .bind(id)
-      .first<{ cnt: number }>();
-    if ((countRow?.cnt ?? 0) >= 3) {
+    const count = await tasksRepo.countActiveTop3(id);
+    if (count >= 3) {
       return c.json(
         { error: "Today's Top 3 already has 3 active tasks. Complete or move one first!" },
         400
@@ -153,29 +155,29 @@ app.patch("/api/tasks/:id", async (c) => {
       ? existing.completed_at ?? new Date().toISOString()
       : null;
 
-  const updated = await c.env.DB.prepare(
-    `UPDATE tasks
-     SET title = ?, bucket = ?, done = ?, completed_at = ?
-     WHERE id = ?
-     RETURNING id, title, bucket, source, source_ref, done, created_at, completed_at`
-  )
-    .bind(nextTitle, nextBucket, nextDone, completedAt, id)
-    .first<Task>();
+  const updated = await tasksRepo.update(id, {
+    title: nextTitle,
+    bucket: nextBucket,
+    done: nextDone,
+    completed_at: completedAt,
+  });
 
   return c.json({ task: updated });
 });
 
 app.delete("/api/tasks/:id", async (c) => {
+  const { tasksRepo } = getRepos(c);
   const id = Number(c.req.param("id"));
   if (!Number.isInteger(id) || id <= 0) {
     return c.json({ error: "Invalid task ID" }, 400);
   }
-  await c.env.DB.prepare("DELETE FROM tasks WHERE id = ?").bind(id).run();
+  await tasksRepo.delete(id);
   return c.json({ ok: true });
 });
 
 app.post("/api/tasks/clear-done", async (c) => {
-  await c.env.DB.prepare("DELETE FROM tasks WHERE done = 1").run();
+  const { tasksRepo } = getRepos(c);
+  await tasksRepo.clearDone();
   return c.json({ ok: true });
 });
 
@@ -183,15 +185,13 @@ app.post("/api/tasks/clear-done", async (c) => {
  * Links API
  */
 app.get("/api/links", async (c) => {
-  const { results } = await c.env.DB.prepare(
-    `SELECT id, label, url, kind, icon, category, sort_order, created_at
-     FROM links
-     ORDER BY sort_order ASC, id ASC`
-  ).all<Link>();
-  return c.json({ links: results });
+  const { linksRepo } = getRepos(c);
+  const links = await linksRepo.findAll();
+  return c.json({ links });
 });
 
 app.post("/api/links", async (c) => {
+  const { linksRepo } = getRepos(c);
   const body = await c.req.json<{
     label?: string;
     url?: string;
@@ -203,7 +203,7 @@ app.post("/api/links", async (c) => {
   const label = (body.label ?? "").trim();
   const url = (body.url ?? "").trim();
   const kind = body.kind === "psrun" ? "psrun" : "web";
-  const icon = (body.icon ?? (kind === "psrun" ? "⚡" : "🔗")).trim() || "🔗";
+  const icon = (body.icon ?? (kind === "psrun" ? "?" : "??")).trim() || "??";
   const category = (body.category ?? "Quick Links").trim() || "Quick Links";
 
   if (!label || !url) {
@@ -215,23 +215,17 @@ app.post("/api/links", async (c) => {
       ? `psrun://${url.replace(/[^a-zA-Z0-9_-]/g, "")}`
       : url;
 
-  const link = await c.env.DB.prepare(
-    `INSERT INTO links (label, url, kind, icon, category)
-     VALUES (?, ?, ?, ?, ?)
-     RETURNING id, label, url, kind, icon, category, sort_order, created_at`
-  )
-    .bind(label, normalizedUrl, kind, icon, category)
-    .first<Link>();
-
+  const link = await linksRepo.create({ label, url: normalizedUrl, kind, icon, category });
   return c.json({ link }, 201);
 });
 
 app.delete("/api/links/:id", async (c) => {
+  const { linksRepo } = getRepos(c);
   const id = Number(c.req.param("id"));
   if (!Number.isInteger(id) || id <= 0) {
     return c.json({ error: "Invalid link ID" }, 400);
   }
-  await c.env.DB.prepare("DELETE FROM links WHERE id = ?").bind(id).run();
+  await linksRepo.delete(id);
   return c.json({ ok: true });
 });
 
@@ -239,82 +233,20 @@ app.delete("/api/links/:id", async (c) => {
  * Gmail API
  */
 app.get("/api/gmail", async (c) => {
-  const bridgeUrl = c.env.GMAIL_BRIDGE_URL;
-  if (!bridgeUrl) {
-    const demoMessages: GmailMessage[] = [
-      {
-        id: "demo-1",
-        threadId: "demo-1",
-        subject: "Sample: Connect your Gmail Bridge in 3 minutes",
-        from: "Dashboard Setup <setup@local>",
-        snippet: "Deploy gmail-bridge/Code.gs as a Google Apps Script Web App and set GMAIL_BRIDGE_URL via wrangler secret put.",
-        date: new Date().toISOString(),
-        unread: true,
-        url: "https://script.google.com",
-      },
-      {
-        id: "demo-2",
-        threadId: "demo-2",
-        subject: "Sample: Invoice #1042 due Friday",
-        from: "Billing <billing@example.com>",
-        snippet: "Click '+ Action' to turn any email into an action item in your D1 database with one click.",
-        date: new Date(Date.now() - 3600_000).toISOString(),
-        unread: true,
-        url: "https://mail.google.com",
-      },
-    ];
-    return c.json({ configured: false, messages: demoMessages });
-  }
-
-  try {
-    const url = new URL(bridgeUrl);
-    if (c.env.GMAIL_BRIDGE_TOKEN) {
-      url.searchParams.set("token", c.env.GMAIL_BRIDGE_TOKEN);
-    }
-    const resp = await fetch(url.toString(), {
-      headers: { Accept: "application/json" },
-    });
-    if (!resp.ok) {
-      return c.json(
-        { configured: true, error: `Gmail bridge returned HTTP ${resp.status}`, messages: [] },
-        502
-      );
-    }
-    const data = (await resp.json()) as { messages?: GmailMessage[]; error?: string };
-    return c.json({
-      configured: true,
-      messages: data.messages ?? [],
-      error: data.error,
-    });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to reach Gmail bridge";
-    return c.json({ configured: true, error: message, messages: [] }, 502);
-  }
+  const { gmailBridge } = getRepos(c);
+  const result = await gmailBridge.fetchMessages();
+  return c.json(result);
 });
 
 app.post("/api/gmail/archive", async (c) => {
-  const bridgeUrl = c.env.GMAIL_BRIDGE_URL;
-  if (!bridgeUrl) {
-    return c.json({ error: "Gmail bridge not configured" }, 400);
-  }
+  const { gmailBridge } = getRepos(c);
   const body = await c.req.json<{ threadId?: string }>();
   if (!body.threadId) {
     return c.json({ error: "threadId is required" }, 400);
   }
-
-  const url = new URL(bridgeUrl);
-  if (c.env.GMAIL_BRIDGE_TOKEN) {
-    url.searchParams.set("token", c.env.GMAIL_BRIDGE_TOKEN);
-  }
-
-  const resp = await fetch(url.toString(), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "archive", threadId: body.threadId }),
-  });
-
-  if (!resp.ok) {
-    return c.json({ error: `Bridge returned HTTP ${resp.status}` }, 502);
+  const result = await gmailBridge.archiveThread(body.threadId);
+  if (!result.ok) {
+    return c.json({ error: result.error }, 502);
   }
   return c.json({ ok: true });
 });
@@ -322,106 +254,11 @@ app.post("/api/gmail/archive", async (c) => {
 /**
  * Books API
  */
-function findReadingSlot(events: CalendarEvent[]): ReadingSlot | null {
-  const now = new Date();
-  const cursorStart = new Date(Math.ceil(now.getTime() / (5 * 60_000)) * 5 * 60_000);
-  const dayEnd = new Date(now);
-  dayEnd.setHours(22, 30, 0, 0);
-
-  if (cursorStart >= dayEnd) {
-    return null;
-  }
-
-  const busy = events
-    .filter((ev) => !ev.allDay)
-    .map((ev) => ({
-      start: new Date(ev.start).getTime(),
-      end: new Date(ev.end).getTime(),
-    }))
-    .filter((b) => Number.isFinite(b.start) && Number.isFinite(b.end))
-    .sort((a, b) => a.start - b.start);
-
-  let cursor = cursorStart.getTime();
-  const minGapMs = 20 * 60_000;
-  const idealDurationMs = 25 * 60_000;
-
-  for (const block of busy) {
-    if (block.end <= cursor) continue;
-    if (block.start - cursor >= minGapMs) {
-      const slotEnd = Math.min(block.start, cursor + idealDurationMs);
-      const mins = Math.round((slotEnd - cursor) / 60_000);
-      return {
-        start: new Date(cursor).toISOString(),
-        end: new Date(slotEnd).toISOString(),
-        minutes: mins,
-        label: `${new Date(cursor).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} – ${new Date(slotEnd).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
-      };
-    }
-    cursor = Math.max(cursor, block.end);
-  }
-
-  if (dayEnd.getTime() - cursor >= minGapMs) {
-    const slotEnd = Math.min(dayEnd.getTime(), cursor + idealDurationMs);
-    const mins = Math.round((slotEnd - cursor) / 60_000);
-    return {
-      start: new Date(cursor).toISOString(),
-      end: new Date(slotEnd).toISOString(),
-      minutes: mins,
-      label: `${new Date(cursor).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} – ${new Date(slotEnd).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
-    };
-  }
-
-  return null;
-}
-
 app.get("/api/books", async (c) => {
-  const { results: active } = await c.env.DB.prepare(
-    "SELECT id, title, author, why, synopsis, duration_hint, cover_url, status, selected_at FROM books WHERE status = 'active' ORDER BY id ASC"
-  ).all<Book>();
-
-  const cutoffMs = Date.now() - BOOK_ROTATION_DAYS * 24 * 60 * 60 * 1000;
-  let rotated = false;
-
-  for (const book of active) {
-    const selectedMs = book.selected_at ? Date.parse(book.selected_at.replace(" ", "T") + "Z") : 0;
-    if (selectedMs > 0 && selectedMs < cutoffMs) {
-      await c.env.DB.prepare("UPDATE books SET status = 'queued', selected_at = datetime('now') WHERE id = ?")
-        .bind(book.id)
-        .run();
-      rotated = true;
-    }
-  }
-
-  const { results: currentActive } = await c.env.DB.prepare(
-    "SELECT id, title, author, why, synopsis, duration_hint, cover_url, status, selected_at FROM books WHERE status = 'active' ORDER BY id ASC"
-  ).all<Book>();
-
-  const needed = Math.max(0, 3 - currentActive.length);
-  if (needed > 0) {
-    const { results: queued } = await c.env.DB.prepare(
-      "SELECT id FROM books WHERE status = 'queued' ORDER BY COALESCE(selected_at, '1970-01-01') ASC, id ASC LIMIT ?"
-    )
-      .bind(needed)
-      .all<{ id: number }>();
-
-    for (const q of queued) {
-      await c.env.DB.prepare("UPDATE books SET status = 'active', selected_at = datetime('now') WHERE id = ?")
-        .bind(q.id)
-        .run();
-      rotated = true;
-    }
-  }
-
-  const finalBooks = rotated
-    ? (
-        await c.env.DB.prepare(
-          "SELECT id, title, author, why, synopsis, duration_hint, cover_url, status, selected_at FROM books WHERE status = 'active' ORDER BY id ASC LIMIT 3"
-        ).all<Book>()
-      ).results
-    : currentActive;
-
+  const { booksRepo } = getRepos(c);
+  const result = await rotateBooks(booksRepo);
   return c.json({
-    books: finalBooks,
+    books: result.activeBooks,
     rotationDays: BOOK_ROTATION_DAYS,
     libraryName: LIBRARY_NAME,
     borrowBoxUrl: BORROWBOX_URL,
@@ -429,6 +266,7 @@ app.get("/api/books", async (c) => {
 });
 
 app.post("/api/books/:id/swap", async (c) => {
+  const { booksRepo } = getRepos(c);
   const id = Number(c.req.param("id"));
   if (!Number.isInteger(id) || id <= 0) {
     return c.json({ error: "Invalid book ID" }, 400);
@@ -436,25 +274,14 @@ app.post("/api/books/:id/swap", async (c) => {
 
   const body = await c.req.json<{ action?: "read" | "skip" }>().catch(() => ({ action: "read" as const }));
   if (body.action === "skip") {
-    await c.env.DB.prepare("UPDATE books SET status = 'queued', selected_at = datetime('now') WHERE id = ?")
-      .bind(id)
-      .run();
+    await booksRepo.updateStatus(id, "queued", new Date().toISOString());
   } else {
-    await c.env.DB.prepare("UPDATE books SET status = 'read', selected_at = NULL WHERE id = ?")
-      .bind(id)
-      .run();
+    await booksRepo.updateStatus(id, "read", null);
   }
 
-  const nextBook = await c.env.DB.prepare(
-    "SELECT id FROM books WHERE status = 'queued' AND id != ? ORDER BY COALESCE(selected_at, '1970-01-01') ASC, id ASC LIMIT 1"
-  )
-    .bind(id)
-    .first<{ id: number }>();
-
+  const nextBook = await booksRepo.findNextQueued(id);
   if (nextBook) {
-    await c.env.DB.prepare("UPDATE books SET status = 'active', selected_at = datetime('now') WHERE id = ?")
-      .bind(nextBook.id)
-      .run();
+    await booksRepo.updateStatus(nextBook.id, "active", new Date().toISOString());
   }
 
   return c.json({ ok: true });
@@ -464,8 +291,8 @@ app.post("/api/books/:id/swap", async (c) => {
  * Reading Schedule API
  */
 app.get("/api/reading/schedule", async (c) => {
-  const bridgeUrl = c.env.GMAIL_BRIDGE_URL;
-  if (!bridgeUrl) {
+  const { gmailBridge } = getRepos(c);
+  if (!c.env.GMAIL_BRIDGE_URL) {
     return c.json({
       calendarConnected: false,
       suggestion: findReadingSlot([]),
@@ -474,27 +301,21 @@ app.get("/api/reading/schedule", async (c) => {
   }
 
   try {
-    const url = new URL(bridgeUrl);
-    url.searchParams.set("action", "calendar");
-    if (c.env.GMAIL_BRIDGE_TOKEN) {
-      url.searchParams.set("token", c.env.GMAIL_BRIDGE_TOKEN);
-    }
-    const resp = await fetch(url.toString(), { headers: { Accept: "application/json" } });
-    const data = (await resp.json()) as { events?: CalendarEvent[]; error?: string };
+    const { events, error } = await gmailBridge.fetchCalendarEvents();
 
-    if (!resp.ok || data.error || !Array.isArray(data.events)) {
+    if (error || !Array.isArray(events)) {
       return c.json({
         calendarConnected: false,
         suggestion: findReadingSlot([]),
         eventCount: 0,
-        note: data.error || "Update Code.gs to enable Calendar schedule analysis.",
+        note: error || "Update Code.gs to enable Calendar schedule analysis.",
       });
     }
 
     return c.json({
       calendarConnected: true,
-      suggestion: findReadingSlot(data.events),
-      eventCount: data.events.length,
+      suggestion: findReadingSlot(events),
+      eventCount: events.length,
     });
   } catch {
     return c.json({
@@ -506,8 +327,8 @@ app.get("/api/reading/schedule", async (c) => {
 });
 
 app.post("/api/reading/book-slot", async (c) => {
-  const bridgeUrl = c.env.GMAIL_BRIDGE_URL;
-  if (!bridgeUrl) {
+  const { gmailBridge } = getRepos(c);
+  if (!c.env.GMAIL_BRIDGE_URL) {
     return c.json({ error: "Apps Script bridge not configured" }, 400);
   }
   const body = await c.req.json<{ start?: string; end?: string; title?: string }>();
@@ -515,25 +336,14 @@ app.post("/api/reading/book-slot", async (c) => {
     return c.json({ error: "start and end are required" }, 400);
   }
 
-  const url = new URL(bridgeUrl);
-  if (c.env.GMAIL_BRIDGE_TOKEN) {
-    url.searchParams.set("token", c.env.GMAIL_BRIDGE_TOKEN);
-  }
+  const result = await gmailBridge.bookReadingSlot(
+    body.start,
+    body.end,
+    body.title || "🎧 Audiobook / Reading Time"
+  );
 
-  const resp = await fetch(url.toString(), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      action: "book_reading",
-      start: body.start,
-      end: body.end,
-      title: body.title || "🎧 Audiobook / Reading Time",
-    }),
-  });
-
-  const data = (await resp.json().catch(() => ({}))) as { ok?: boolean; error?: string };
-  if (!resp.ok || data.error) {
-    return c.json({ error: data.error || `Bridge returned HTTP ${resp.status}` }, 502);
+  if (!result.ok) {
+    return c.json({ error: result.error }, 502);
   }
   return c.json({ ok: true });
 });
