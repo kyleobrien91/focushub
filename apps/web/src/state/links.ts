@@ -8,9 +8,17 @@ interface LinksState {
   removeLink: (id: number) => void;
 }
 
-export const linksStore = createStore<LinksState>({
+const initialState: LinksState = {
   links: [],
-  setLinks: (links) => linksStore.setState({ links }),
-  addLink: (link) => linksStore.setState({ links: [link, ...linksStore.getState().links] }),
-  removeLink: (id) => linksStore.setState({ links: linksStore.getState().links.filter(l => l.id !== id) })
-});
+  setLinks: () => {},
+  addLink: () => {},
+  removeLink: () => {},
+};
+
+const store = createStore<LinksState>(initialState);
+
+store.setLinks = (links) => store.setState({ links });
+store.addLink = (link) => store.setState({ links: [link, ...store.getState().links] });
+store.removeLink = (id) => store.setState({ links: store.getState().links.filter(l => l.id !== id) });
+
+export const linksStore = store;

@@ -1,4 +1,4 @@
-import { createStore } from "./store.js";
+import { createStore, Store } from "./store.js";
 import type { Task, TaskBucket } from "@focushub/shared/types";
 
 interface TasksState {
@@ -11,12 +11,23 @@ interface TasksState {
   setActiveTab: (tab: "action" | "inbox") => void;
 }
 
-export const tasksStore = createStore<TasksState>({
+const initialState: TasksState = {
   tasks: [],
   activeTab: "action",
-  setTasks: (tasks) => tasksStore.setState({ tasks }),
-  addTask: (task) => tasksStore.setState({ tasks: [task, ...tasksStore.getState().tasks] }),
-  updateTask: (id, updates) => tasksStore.setState({ tasks: tasksStore.getState().tasks.map(t => t.id === id ? { ...t, ...updates } : t) }),
-  removeTask: (id) => tasksStore.setState({ tasks: tasksStore.getState().tasks.filter(t => t.id !== id) }),
-  setActiveTab: (tab) => tasksStore.setState({ activeTab: tab })
-});
+  setTasks: () => {},
+  addTask: () => {},
+  updateTask: () => {},
+  removeTask: () => {},
+  setActiveTab: () => {},
+};
+
+const store = createStore<TasksState>(initialState);
+
+// Override methods after creation
+store.setTasks = (tasks) => store.setState({ tasks });
+store.addTask = (task) => store.setState({ tasks: [task, ...store.getState().tasks] });
+store.updateTask = (id, updates) => store.setState({ tasks: store.getState().tasks.map(t => t.id === id ? { ...t, ...updates } : t) });
+store.removeTask = (id) => store.setState({ tasks: store.getState().tasks.filter(t => t.id !== id) });
+store.setActiveTab = (tab) => store.setState({ activeTab: tab });
+
+export const tasksStore = store;

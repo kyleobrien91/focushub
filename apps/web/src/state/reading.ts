@@ -6,7 +6,12 @@ interface ReadingState {
   setSchedule: (schedule: ReadingSchedule | null) => void;
 }
 
-export const readingStore = createStore<ReadingState>({
+const initialState: ReadingState = {
   schedule: null,
-  setSchedule: (schedule) => readingStore.setState({ schedule })
-});
+  setSchedule: () => {},
+};
+
+const store = createStore<ReadingState>(initialState);
+store.setSchedule = (schedule) => store.setState({ schedule });
+
+export const readingStore = store;

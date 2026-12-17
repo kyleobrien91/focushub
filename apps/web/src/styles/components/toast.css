@@ -1,0 +1,13 @@
+.toast {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--accent);
+  color: var(--text);
+  font-size: 0.86rem;
+}
+
+.hidden {
+  display: none !important;
+}

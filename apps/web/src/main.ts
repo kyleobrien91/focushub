@@ -1,1 +1,4 @@
-console.log("FocusHub web app initialized");
+import "./styles/main.css";
+import { mountApp } from "./app.js";
+
+mountApp();

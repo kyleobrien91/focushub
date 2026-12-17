@@ -6,7 +6,12 @@ interface BooksState {
   setBooks: (books: Book[]) => void;
 }
 
-export const booksStore = createStore<BooksState>({
+const initialState: BooksState = {
   books: [],
-  setBooks: (books) => booksStore.setState({ books })
-});
+  setBooks: () => {},
+};
+
+const store = createStore<BooksState>(initialState);
+store.setBooks = (books) => store.setState({ books });
+
+export const booksStore = store;

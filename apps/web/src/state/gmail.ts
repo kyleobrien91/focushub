@@ -8,9 +8,14 @@ interface GmailState {
   setGmail: (data: { configured: boolean; messages: GmailMessage[]; error?: string }) => void;
 }
 
-export const gmailStore = createStore<GmailState>({
+const initialState: GmailState = {
   configured: false,
   messages: [],
   error: undefined,
-  setGmail: (data) => gmailStore.setState(data)
-});
+  setGmail: () => {},
+};
+
+const store = createStore<GmailState>(initialState);
+store.setGmail = (data) => store.setState(data);
+
+export const gmailStore = store;
