@@ -58,3 +58,13 @@ main.ts -> app.ts (auth check, layout mount, initial data load)
 
 - Optional PIN auth: when `DASHBOARD_PIN` is set, data endpoints require a session cookie (SHA-256 of `adhd-dash:<pin>`, HttpOnly/Secure/SameSite=Lax, 30 days).
 - Secrets (`DASHBOARD_PIN`, `GMAIL_BRIDGE_URL`, `GMAIL_BRIDGE_TOKEN`) are set with `wrangler secret put`; never commit real values.
+
+## Design Rationale (How & Why)
+
+- **Why Google integration uses an Apps Script bridge:** Delegating Gmail and Calendar access to `GMAIL_BRIDGE_URL` (+ optional `GMAIL_BRIDGE_TOKEN`) in `GmailBridgeClient` avoids storing or refreshing Google OAuth tokens inside the Cloudflare Worker.
+- **Why PIN auth is stateless:** `auth.ts` derives the `adhd_dash_session` cookie token deterministically (`sha256Hex("adhd-dash:" + pin)`) instead of maintaining a D1 sessions table; when `DASHBOARD_PIN` is unset, `requireAuth` passes through for local/unauthenticated use.
+- **Why `book-rotation` and `reading-slots` are isolated services:** `rotateBooks` enforces the `BOOK_ROTATION_DAYS_MS` rotation window and 3-active-book cap (`retireExpiredActiveBooks` + `activateQueuedBooks`), while `findReadingSlot` scans calendar events without any HTTP or D1 coupling.
+- **Why route boundaries enforce domain invariants:** `tasks.ts` enforces the 3-item `top3` cap via `hasTop3Capacity` before creating or promoting tasks, `links.ts` normalizes `psrun://` launcher URLs via `normalizeLinkInput`, and `reading.ts` falls back to `findReadingSlot([])` when the bridge is unconfigured or unreachable.
+- **Why stores are split by domain:** Separating `tasks`, `links`, `books`, `gmail`, `reading`, and `ui` stores in `apps/web/src/state/` ensures components only re-render when their own slice changes, while `ReadingNudge` uses `dataset.bound` to prevent duplicate click listeners across re-renders.
+- **Why Zod schemas live in `@focushub/shared`:** Sharing schemas and types across `apps/worker` and `apps/web` guarantees identical request/response validation and prevents contract drift.
+- **Legacy vs. modular entry points:** Root `src/index.ts` and `public/app.js` are the pre-monorepo Worker and client files (`public/` is still bundled as `ASSETS` in `apps/worker`), while `apps/worker/src/index.ts` and `apps/web/src/main.ts` are the modular TypeScript entry points.
