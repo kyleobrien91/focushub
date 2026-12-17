@@ -31,51 +31,57 @@ export class TaskItem {
     `;
   }
 
-  private bindEvents() {
-    this.container.querySelector(".task-check")?.addEventListener("change", async (e) => {
-      const target = e.target as HTMLInputElement;
-      const id = Number(target.dataset.id);
-      try {
-        await api.tasks.update(id, { done: target.checked });
-        tasksStore.updateTask(id, { done: target.checked ? 1 : 0 });
-        if (target.checked && this.isTop3) {
-          uiStore.showToast("🎉 Nice! One Top 3 task knocked out.");
-        }
-      } catch (err) {
-        target.checked = !target.checked;
-        uiStore.showToast(err instanceof Error ? err.message : "Failed to update task");
-      }
+  private bindEvents(): void {
+    this.container.querySelector(".task-check")?.addEventListener("change", (e) => {
+      void this.handleToggleDone(e.target as HTMLInputElement);
     });
 
-    this.container.querySelector("[data-action=promote]")?.addEventListener("click", async (e) => {
+    this.container.querySelector("[data-action=promote]")?.addEventListener("click", (e) => {
       const id = Number((e.target as HTMLElement).dataset.id);
-      try {
-        await api.tasks.update(id, { bucket: "top3" });
-        await loadTasks();
-      } catch (err) {
-        uiStore.showToast(err instanceof Error ? err.message : "Failed to promote task");
-      }
+      void this.handleMoveBucket(id, "top3", "promote");
     });
 
-    this.container.querySelector("[data-action=demote]")?.addEventListener("click", async (e) => {
+    this.container.querySelector("[data-action=demote]")?.addEventListener("click", (e) => {
       const id = Number((e.target as HTMLElement).dataset.id);
-      try {
-        await api.tasks.update(id, { bucket: "action" });
-        await loadTasks();
-      } catch (err) {
-        uiStore.showToast(err instanceof Error ? err.message : "Failed to demote task");
-      }
+      void this.handleMoveBucket(id, "action", "demote");
     });
 
-    this.container.querySelector("[data-action=delete]")?.addEventListener("click", async (e) => {
+    this.container.querySelector("[data-action=delete]")?.addEventListener("click", (e) => {
       const id = Number((e.target as HTMLElement).dataset.id);
-      try {
-        await api.tasks.delete(id);
-        tasksStore.removeTask(id);
-      } catch (err) {
-        uiStore.showToast(err instanceof Error ? err.message : "Failed to delete task");
-      }
+      void this.handleDelete(id);
     });
+  }
+
+  private async handleToggleDone(target: HTMLInputElement): Promise<void> {
+    const id = Number(target.dataset.id);
+    try {
+      await api.tasks.update(id, { done: target.checked });
+      tasksStore.updateTask(id, { done: target.checked ? 1 : 0 });
+      if (target.checked && this.isTop3) {
+        uiStore.showToast("🎉 Nice! One Top 3 task knocked out.");
+      }
+    } catch (err) {
+      target.checked = !target.checked;
+      uiStore.showToast(err instanceof Error ? err.message : "Failed to update task");
+    }
+  }
+
+  private async handleMoveBucket(id: number, bucket: "top3" | "action", actionLabel: string): Promise<void> {
+    try {
+      await api.tasks.update(id, { bucket });
+      await loadTasks();
+    } catch (err) {
+      uiStore.showToast(err instanceof Error ? err.message : `Failed to ${actionLabel} task`);
+    }
+  }
+
+  private async handleDelete(id: number): Promise<void> {
+    try {
+      await api.tasks.delete(id);
+      tasksStore.removeTask(id);
+    } catch (err) {
+      uiStore.showToast(err instanceof Error ? err.message : "Failed to delete task");
+    }
   }
 }
 

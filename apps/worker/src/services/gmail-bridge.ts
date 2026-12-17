@@ -64,6 +64,14 @@ export class GmailBridgeClient {
     }
   }
 
+  private async parseJsonResponse<T>(resp: Response): Promise<T | null> {
+    try {
+      return (await resp.json()) as T;
+    } catch {
+      return null;
+    }
+  }
+
   async bookReadingSlot(start: string, end: string, title?: string): Promise<{ ok: boolean; error?: string }> {
     if (!this.config.url) return { ok: false, error: "Bridge not configured" };
 
@@ -75,13 +83,8 @@ export class GmailBridgeClient {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "book_reading", start, end, title: finalTitle })
       });
-      let data: { ok?: boolean; error?: string } = {};
-      try {
-        data = await resp.json() as { ok?: boolean; error?: string };
-      } catch {
-        // Invalid JSON response
-        return { ok: false, error: "Invalid JSON response from bridge" };
-      }
+      const data = await this.parseJsonResponse<{ ok?: boolean; error?: string }>(resp);
+      if (!data) return { ok: false, error: "Invalid JSON response from bridge" };
       if (!resp.ok || data.error) return { ok: false, error: data.error || `Bridge returned HTTP ${resp.status}` };
       return { ok: true };
     } catch (err) {

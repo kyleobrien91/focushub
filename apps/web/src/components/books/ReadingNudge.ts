@@ -30,6 +30,14 @@ export class ReadingNudge {
       bookBtn.classList.add("hidden");
     }
 
+    this.bindActionButtons(bookBtn);
+  }
+
+  /**
+   * Binds click handlers for the reading timer and calendar booking buttons once.
+   * @param bookBtn The calendar booking button element.
+   */
+  private bindActionButtons(bookBtn: HTMLButtonElement): void {
     const timerBtn = this.container.querySelector("#reading-timer-btn") as HTMLButtonElement;
     if (timerBtn && !timerBtn.dataset.bound) {
       timerBtn.dataset.bound = "true";

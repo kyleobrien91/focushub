@@ -144,10 +144,16 @@ function renderTasks() {
   }
 }
 
-function createTaskItem(task, isTop3) {
-  const li = document.createElement("li");
-  li.className = `task-item${task.done ? " done" : ""}`;
+function createIconButton(title, text, onClick) {
+  const btn = document.createElement("button");
+  btn.className = "btn-icon";
+  btn.title = title;
+  btn.textContent = text;
+  btn.addEventListener("click", onClick);
+  return btn;
+}
 
+function createTaskCheckbox(task, isTop3) {
   const cb = document.createElement("input");
   cb.type = "checkbox";
   cb.className = "task-check";
@@ -167,12 +173,57 @@ function createTaskItem(task, isTop3) {
       cb.checked = !cb.checked;
     }
   });
+  return cb;
+}
+
+function createTaskActions(task, isTop3) {
+  const actions = document.createElement("div");
+  actions.className = "task-actions";
+
+  if (!isTop3 && !task.done) {
+    actions.appendChild(
+      createIconButton("Move to Today's Top 3", "⭐", async () => {
+        try {
+          await api(`/api/tasks/${task.id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ bucket: "top3" }),
+          });
+          await loadTasks();
+        } catch (err) {
+          showToast(err.message);
+        }
+      })
+    );
+  } else if (isTop3) {
+    actions.appendChild(
+      createIconButton("Move back to Action Items", "↓", async () => {
+        await api(`/api/tasks/${task.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ bucket: "action" }),
+        });
+        await loadTasks();
+      })
+    );
+  }
+
+  actions.appendChild(
+    createIconButton("Delete", "✕", async () => {
+      await api(`/api/tasks/${task.id}`, { method: "DELETE" });
+      await loadTasks();
+    })
+  );
+  return actions;
+}
+
+function createTaskItem(task, isTop3) {
+  const li = document.createElement("li");
+  li.className = `task-item${task.done ? " done" : ""}`;
 
   const title = document.createElement("span");
   title.className = "task-title";
   title.textContent = task.title;
 
-  li.appendChild(cb);
+  li.appendChild(createTaskCheckbox(task, isTop3));
   li.appendChild(title);
 
   if (task.source === "gmail") {
@@ -182,52 +233,7 @@ function createTaskItem(task, isTop3) {
     li.appendChild(tag);
   }
 
-  const actions = document.createElement("div");
-  actions.className = "task-actions";
-
-  if (!isTop3 && !task.done) {
-    const starBtn = document.createElement("button");
-    starBtn.className = "btn-icon";
-    starBtn.title = "Move to Today's Top 3";
-    starBtn.textContent = "⭐";
-    starBtn.addEventListener("click", async () => {
-      try {
-        await api(`/api/tasks/${task.id}`, {
-          method: "PATCH",
-          body: JSON.stringify({ bucket: "top3" }),
-        });
-        await loadTasks();
-      } catch (err) {
-        showToast(err.message);
-      }
-    });
-    actions.appendChild(starBtn);
-  } else if (isTop3) {
-    const demoteBtn = document.createElement("button");
-    demoteBtn.className = "btn-icon";
-    demoteBtn.title = "Move back to Action Items";
-    demoteBtn.textContent = "↓";
-    demoteBtn.addEventListener("click", async () => {
-      await api(`/api/tasks/${task.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ bucket: "action" }),
-      });
-      await loadTasks();
-    });
-    actions.appendChild(demoteBtn);
-  }
-
-  const delBtn = document.createElement("button");
-  delBtn.className = "btn-icon";
-  delBtn.title = "Delete";
-  delBtn.textContent = "✕";
-  delBtn.addEventListener("click", async () => {
-    await api(`/api/tasks/${task.id}`, { method: "DELETE" });
-    await loadTasks();
-  });
-  actions.appendChild(delBtn);
-
-  li.appendChild(actions);
+  li.appendChild(createTaskActions(task, isTop3));
   return li;
 }
 
@@ -396,6 +402,88 @@ async function loadGmail() {
 }
 
 // --- Reading & Audiobooks ---
+function createBookActionButton(className, label, onClick) {
+  const btn = document.createElement("button");
+  btn.className = className;
+  btn.textContent = label;
+  btn.addEventListener("click", onClick);
+  return btn;
+}
+
+function createBookCard(book) {
+  const li = document.createElement("li");
+  li.className = "book-item";
+  li.innerHTML = `
+    <div class="book-synopsis"></div>
+    <img class="book-cover" alt="" loading="lazy" />
+    <div class="book-body">
+      <div class="book-top">
+        <span class="book-title"></span>
+        <span class="book-duration"></span>
+      </div>
+      <div class="book-author"></div>
+      <div class="book-why"></div>
+      <div class="book-actions"></div>
+    </div>
+  `;
+  const synopsisEl = li.querySelector(".book-synopsis");
+  if (book.synopsis) {
+    synopsisEl.textContent = book.synopsis;
+  } else {
+    synopsisEl.remove();
+  }
+  const img = li.querySelector(".book-cover");
+  if (book.cover_url) {
+    img.src = book.cover_url;
+    img.alt = `${book.title} cover`;
+    img.onerror = () => img.classList.add("hidden");
+  } else {
+    img.classList.add("hidden");
+  }
+  li.querySelector(".book-title").textContent = book.title;
+  li.querySelector(".book-duration").textContent = book.duration_hint;
+  li.querySelector(".book-author").textContent = `by ${book.author}`;
+  li.querySelector(".book-why").textContent = book.why;
+
+  const actions = li.querySelector(".book-actions");
+  const borrowLink = document.createElement("a");
+  borrowLink.className = "btn btn-ghost btn-sm";
+  borrowLink.href = "https://southwark.borrowbox.com/";
+  borrowLink.target = "_blank";
+  borrowLink.rel = "noopener noreferrer";
+  borrowLink.textContent = "🎧 BorrowBox";
+  actions.appendChild(borrowLink);
+
+  actions.appendChild(
+    createBookActionButton("btn btn-ghost btn-sm", "📋 Copy Title", async () => {
+      await navigator.clipboard.writeText(book.title);
+      showToast(`Copied "${book.title}" — paste into BorrowBox search!`);
+    })
+  );
+  actions.appendChild(
+    createBookActionButton("btn btn-primary btn-sm", "✓ Read", async () => {
+      await api(`/api/books/${book.id}/swap`, {
+        method: "POST",
+        body: JSON.stringify({ action: "read" }),
+      });
+      await loadBooks();
+      showToast(`🎉 Marked "${book.title}" as read! Next pick loaded.`);
+    })
+  );
+  actions.appendChild(
+    createBookActionButton("btn btn-ghost btn-sm", "↻ Swap", async () => {
+      await api(`/api/books/${book.id}/swap`, {
+        method: "POST",
+        body: JSON.stringify({ action: "skip" }),
+      });
+      await loadBooks();
+      showToast("Swapped for another recommendation.");
+    })
+  );
+
+  return li;
+}
+
 function renderBooks() {
   const list = $("books-list");
   list.innerHTML = "";
@@ -405,86 +493,7 @@ function renderBooks() {
   }
 
   state.books.forEach((book) => {
-    const li = document.createElement("li");
-    li.className = "book-item";
-    li.innerHTML = `
-      <div class="book-synopsis"></div>
-      <img class="book-cover" alt="" loading="lazy" />
-      <div class="book-body">
-        <div class="book-top">
-          <span class="book-title"></span>
-          <span class="book-duration"></span>
-        </div>
-        <div class="book-author"></div>
-        <div class="book-why"></div>
-        <div class="book-actions"></div>
-      </div>
-    `;
-    const synopsisEl = li.querySelector(".book-synopsis");
-    if (book.synopsis) {
-      synopsisEl.textContent = book.synopsis;
-    } else {
-      synopsisEl.remove();
-    }
-    const img = li.querySelector(".book-cover");
-    if (book.cover_url) {
-      img.src = book.cover_url;
-      img.alt = `${book.title} cover`;
-      img.onerror = () => img.classList.add("hidden");
-    } else {
-      img.classList.add("hidden");
-    }
-    li.querySelector(".book-title").textContent = book.title;
-    li.querySelector(".book-duration").textContent = book.duration_hint;
-    li.querySelector(".book-author").textContent = `by ${book.author}`;
-    li.querySelector(".book-why").textContent = book.why;
-
-    const actions = li.querySelector(".book-actions");
-
-    const borrowLink = document.createElement("a");
-    borrowLink.className = "btn btn-ghost btn-sm";
-    borrowLink.href = "https://southwark.borrowbox.com/";
-    borrowLink.target = "_blank";
-    borrowLink.rel = "noopener noreferrer";
-    borrowLink.textContent = "🎧 BorrowBox";
-    actions.appendChild(borrowLink);
-
-    const copyBtn = document.createElement("button");
-    copyBtn.className = "btn btn-ghost btn-sm";
-    copyBtn.textContent = "📋 Copy Title";
-    copyBtn.addEventListener("click", async () => {
-      await navigator.clipboard.writeText(book.title);
-      showToast(`Copied "${book.title}" — paste into BorrowBox search!`);
-    });
-    actions.appendChild(copyBtn);
-
-    const doneBtn = document.createElement("button");
-    doneBtn.className = "btn btn-primary btn-sm";
-    doneBtn.textContent = "✓ Read";
-    doneBtn.addEventListener("click", async () => {
-      await api(`/api/books/${book.id}/swap`, {
-        method: "POST",
-        body: JSON.stringify({ action: "read" }),
-      });
-      await loadBooks();
-      showToast(`🎉 Marked "${book.title}" as read! Next pick loaded.`);
-    });
-    actions.appendChild(doneBtn);
-
-    const swapBtn = document.createElement("button");
-    swapBtn.className = "btn btn-ghost btn-sm";
-    swapBtn.textContent = "↻ Swap";
-    swapBtn.addEventListener("click", async () => {
-      await api(`/api/books/${book.id}/swap`, {
-        method: "POST",
-        body: JSON.stringify({ action: "skip" }),
-      });
-      await loadBooks();
-      showToast("Swapped for another recommendation.");
-    });
-    actions.appendChild(swapBtn);
-
-    list.appendChild(li);
+    list.appendChild(createBookCard(book));
   });
 }
 
@@ -525,7 +534,7 @@ async function loadReadingSchedule() {
 }
 
 // --- Event Wiring ---
-function initEvents() {
+function initTaskEvents() {
   // '/' shortcut focuses Quick Capture
   document.addEventListener("keydown", (e) => {
     if (e.key === "/" && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) {
@@ -564,7 +573,9 @@ function initEvents() {
     await api("/api/tasks/clear-done", { method: "POST" });
     await loadTasks();
   });
+}
 
+function initLinkEvents() {
   $("toggle-add-link").addEventListener("click", () => {
     $("add-link-form").classList.toggle("hidden");
   });
@@ -583,7 +594,9 @@ function initEvents() {
     $("add-link-form").classList.add("hidden");
     await loadLinks();
   });
+}
 
+function initTimerEvents() {
   $("focus-mode-btn").addEventListener("click", () => {
     state.focusMode = !state.focusMode;
     document.body.classList.toggle("focus-mode", state.focusMode);
@@ -599,7 +612,9 @@ function initEvents() {
       resetTimer(Number(chip.dataset.mins));
     });
   });
+}
 
+function initGmailAndReadingEvents() {
   $("gmail-refresh-btn").addEventListener("click", loadGmail);
   $("gmail-setup-btn").addEventListener("click", () => $("gmail-modal").classList.remove("hidden"));
   $("close-gmail-modal").addEventListener("click", () => $("gmail-modal").classList.add("hidden"));
@@ -630,7 +645,9 @@ function initEvents() {
       showToast(err.message);
     }
   });
+}
 
+function initAuthEvents() {
   $("auth-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     $("auth-error").classList.add("hidden");
@@ -646,6 +663,14 @@ function initEvents() {
       $("auth-error").classList.remove("hidden");
     }
   });
+}
+
+function initEvents() {
+  initTaskEvents();
+  initLinkEvents();
+  initTimerEvents();
+  initGmailAndReadingEvents();
+  initAuthEvents();
 }
 
 async function bootData() {

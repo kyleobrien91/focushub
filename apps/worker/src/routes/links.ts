@@ -8,40 +8,48 @@ function getRepo(c: Context<{ Bindings: Env }>) {
   return new LinksRepository(c.env.DB);
 }
 
+function normalizeLinkInput(data: { label: string; url: string; kind?: string; icon?: string; category?: string }) {
+  const finalKind: "web" | "psrun" = data.kind === "psrun" ? "psrun" : "web";
+  const finalIcon = data.icon?.trim() || (finalKind === "psrun" ? "⚡" : "🔗");
+  const finalCategory = data.category?.trim() || "Quick Links";
+  const normalizedUrl =
+    finalKind === "psrun" && !data.url.startsWith("psrun://")
+      ? `psrun://${data.url.replace(/[^a-zA-Z0-9_-]/g, "")}`
+      : data.url;
+
+  return { label: data.label, url: normalizedUrl, kind: finalKind, icon: finalIcon, category: finalCategory };
+}
+
+async function listLinksHandler(c: Context<{ Bindings: Env }>) {
+  const links = await getRepo(c).findAll();
+  return c.json({ links });
+}
+
+async function createLinkHandler(c: Context<{ Bindings: Env }>) {
+  const body = await c.req.json();
+  const parsed = linkCreateSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: "Validation failed", details: parsed.error.flatten() }, 400);
+  }
+
+  const link = await getRepo(c).create(normalizeLinkInput(parsed.data));
+  return c.json({ link }, 201);
+}
+
+async function deleteLinkHandler(c: Context<{ Bindings: Env }>) {
+  const id = Number(c.req.param("id"));
+  if (!Number.isInteger(id) || id <= 0) {
+    return c.json({ error: "Invalid link ID" }, 400);
+  }
+
+  await getRepo(c).delete(id);
+  return c.json({ ok: true });
+}
+
 export function registerLinksRoutes(app: Hono<{ Bindings: Env }>) {
   app.use("/api/links*", requireAuth);
   app.use("/api/links", requireAuth);
-
-  app.get("/api/links", async (c: Context<{ Bindings: Env }>) => {
-    const repo = getRepo(c);
-    const links = await repo.findAll();
-    return c.json({ links });
-  });
-
-  app.post("/api/links", async (c: Context<{ Bindings: Env }>) => {
-    const repo = getRepo(c);
-    const body = await c.req.json();
-    const parsed = linkCreateSchema.safeParse(body);
-    if (!parsed.success) return c.json({ error: "Validation failed", details: parsed.error.flatten() }, 400);
-
-    const { label, url, kind, icon, category } = parsed.data;
-    const finalKind = kind === "psrun" ? "psrun" : "web";
-    const finalIcon = icon?.trim() || (finalKind === "psrun" ? "⚡" : "🔗");
-    const finalCategory = category?.trim() || "Quick Links";
-
-    const normalizedUrl = finalKind === "psrun" && !url.startsWith("psrun://")
-      ? `psrun://${url.replace(/[^a-zA-Z0-9_-]/g, "")}`
-      : url;
-
-    const link = await repo.create({ label, url: normalizedUrl, kind: finalKind, icon: finalIcon, category: finalCategory });
-    return c.json({ link }, 201);
-  });
-
-  app.delete("/api/links/:id", async (c: Context<{ Bindings: Env }>) => {
-    const repo = getRepo(c);
-    const id = Number(c.req.param("id"));
-    if (!Number.isInteger(id) || id <= 0) return c.json({ error: "Invalid link ID" }, 400);
-    await repo.delete(id);
-    return c.json({ ok: true });
-  });
+  app.get("/api/links", listLinksHandler);
+  app.post("/api/links", createLinkHandler);
+  app.delete("/api/links/:id", deleteLinkHandler);
 }

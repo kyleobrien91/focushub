@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { corsMiddleware } from "./middleware/cors.js";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler.js";
 import { rateLimit } from "./middleware/rate-limit.js";
@@ -17,20 +17,19 @@ import { findReadingSlot } from "./services/reading-slots.js";
 import { rotateBooks } from "./services/book-rotation.js";
 import { GmailBridgeClient } from "./services/gmail-bridge.js";
 import type { Env } from "./types/env.js";
-import type { Task, Link, Book, GmailMessage, CalendarEvent, ReadingSlot } from "@focushub/shared/types";
 
 validateEnv({} as Env);
 
 const app = new Hono<{ Bindings: Env }>();
 
 // Initialize repositories and services lazily per request
-function getRepos(c: any) {
+function getRepos(c: Context<{ Bindings: Env }>) {
   return {
     tasksRepo: new TasksRepository(c.env.DB),
     linksRepo: new LinksRepository(c.env.DB),
     booksRepo: new BooksRepository(c.env.DB),
     gmailBridge: new GmailBridgeClient({
-      url: c.env.GMAIL_BRIDGE_URL,
+      url: c.env.GMAIL_BRIDGE_URL ?? "",
       token: c.env.GMAIL_BRIDGE_TOKEN,
     }),
   };
@@ -109,7 +108,17 @@ app.post("/api/tasks", async (c) => {
   return c.json({ task }, 201);
 });
 
-app.patch("/api/tasks/:id", async (c) => {
+const VALID_BUCKETS = new Set(["top3", "inbox", "action"]);
+const TOP3_LIMIT_ERROR = "Today's Top 3 already has 3 active tasks. Complete or move one first!";
+
+function normalizeTaskBucket(
+  bucket: string | undefined,
+  fallback: "top3" | "inbox" | "action"
+): "top3" | "inbox" | "action" {
+  return bucket && VALID_BUCKETS.has(bucket) ? (bucket as "top3" | "inbox" | "action") : fallback;
+}
+
+async function updateTaskHandler(c: Context<{ Bindings: Env }>) {
   const { tasksRepo } = getRepos(c);
   const id = Number(c.req.param("id"));
   if (!Number.isInteger(id) || id <= 0) {
@@ -132,29 +141,15 @@ app.patch("/api/tasks/:id", async (c) => {
     return c.json({ error: "Title cannot be empty" }, 400);
   }
 
-  const nextBucket =
-    body.bucket && ["top3", "inbox", "action"].includes(body.bucket)
-      ? body.bucket
-      : existing.bucket;
+  const nextBucket = normalizeTaskBucket(body.bucket, existing.bucket);
+  const nextDone = body.done !== undefined ? (body.done ? 1 : 0) : existing.done;
+  const needsTop3Slot = nextBucket === "top3" && nextDone === 0 && (existing.bucket !== "top3" || existing.done === 1);
 
-  const nextDone =
-    body.done !== undefined ? (body.done ? 1 : 0) : existing.done;
-
-  if (nextBucket === "top3" && nextDone === 0 && (existing.bucket !== "top3" || existing.done === 1)) {
-    const count = await tasksRepo.countActiveTop3(id);
-    if (count >= 3) {
-      return c.json(
-        { error: "Today's Top 3 already has 3 active tasks. Complete or move one first!" },
-        400
-      );
-    }
+  if (needsTop3Slot && (await tasksRepo.countActiveTop3(id)) >= 3) {
+    return c.json({ error: TOP3_LIMIT_ERROR }, 400);
   }
 
-  const completedAt =
-    nextDone === 1
-      ? existing.completed_at ?? new Date().toISOString()
-      : null;
-
+  const completedAt = nextDone === 1 ? (existing.completed_at ?? new Date().toISOString()) : null;
   const updated = await tasksRepo.update(id, {
     title: nextTitle,
     bucket: nextBucket,
@@ -163,7 +158,9 @@ app.patch("/api/tasks/:id", async (c) => {
   });
 
   return c.json({ task: updated });
-});
+}
+
+app.patch("/api/tasks/:id", updateTaskHandler);
 
 app.delete("/api/tasks/:id", async (c) => {
   const { tasksRepo } = getRepos(c);
@@ -190,7 +187,27 @@ app.get("/api/links", async (c) => {
   return c.json({ links });
 });
 
-app.post("/api/links", async (c) => {
+function normalizeLinkPayload(body: {
+  label?: string;
+  url?: string;
+  kind?: "web" | "psrun";
+  icon?: string;
+  category?: string;
+}) {
+  const label = (body.label ?? "").trim();
+  const url = (body.url ?? "").trim();
+  const kind: "web" | "psrun" = body.kind === "psrun" ? "psrun" : "web";
+  const icon = (body.icon ?? (kind === "psrun" ? "?" : "??")).trim() || "??";
+  const category = (body.category ?? "Quick Links").trim() || "Quick Links";
+  const normalizedUrl =
+    kind === "psrun" && !url.startsWith("psrun://")
+      ? `psrun://${url.replace(/[^a-zA-Z0-9_-]/g, "")}`
+      : url;
+
+  return { label, url: normalizedUrl, kind, icon, category };
+}
+
+async function createLinkHandler(c: Context<{ Bindings: Env }>) {
   const { linksRepo } = getRepos(c);
   const body = await c.req.json<{
     label?: string;
@@ -200,24 +217,16 @@ app.post("/api/links", async (c) => {
     category?: string;
   }>();
 
-  const label = (body.label ?? "").trim();
-  const url = (body.url ?? "").trim();
-  const kind = body.kind === "psrun" ? "psrun" : "web";
-  const icon = (body.icon ?? (kind === "psrun" ? "?" : "??")).trim() || "??";
-  const category = (body.category ?? "Quick Links").trim() || "Quick Links";
-
-  if (!label || !url) {
+  const payload = normalizeLinkPayload(body);
+  if (!payload.label || !payload.url) {
     return c.json({ error: "Label and URL/script ID are required" }, 400);
   }
 
-  const normalizedUrl =
-    kind === "psrun" && !url.startsWith("psrun://")
-      ? `psrun://${url.replace(/[^a-zA-Z0-9_-]/g, "")}`
-      : url;
-
-  const link = await linksRepo.create({ label, url: normalizedUrl, kind, icon, category });
+  const link = await linksRepo.create(payload);
   return c.json({ link }, 201);
-});
+}
+
+app.post("/api/links", createLinkHandler);
 
 app.delete("/api/links/:id", async (c) => {
   const { linksRepo } = getRepos(c);

@@ -215,7 +215,25 @@ app.post("/api/tasks", async (c) => {
 /**
  * Update a task's completion status, bucket, or title.
  */
-app.patch("/api/tasks/:id", async (c) => {
+const VALID_TASK_BUCKETS = new Set(["top3", "inbox", "action"]);
+const TOP3_LIMIT_ERROR = "Today's Top 3 already has 3 active tasks. Complete or move one first!";
+
+function normalizeTaskBucket(
+  bucket: string | undefined,
+  fallback: "top3" | "inbox" | "action"
+): "top3" | "inbox" | "action" {
+  return bucket && VALID_TASK_BUCKETS.has(bucket) ? (bucket as "top3" | "inbox" | "action") : fallback;
+}
+
+async function hasTop3Capacity(db: D1Database, excludeId?: number): Promise<boolean> {
+  const query = excludeId !== undefined
+    ? db.prepare("SELECT COUNT(*) as cnt FROM tasks WHERE bucket = 'top3' AND done = 0 AND id != ?").bind(excludeId)
+    : db.prepare("SELECT COUNT(*) as cnt FROM tasks WHERE bucket = 'top3' AND done = 0");
+  const countRow = await query.first<{ cnt: number }>();
+  return (countRow?.cnt ?? 0) < 3;
+}
+
+async function updateTaskHandler(c: Context<{ Bindings: Env }>) {
   const id = Number(c.req.param("id"));
   if (!Number.isInteger(id) || id <= 0) {
     return c.json({ error: "Invalid task ID" }, 400);
@@ -239,33 +257,15 @@ app.patch("/api/tasks/:id", async (c) => {
     return c.json({ error: "Title cannot be empty" }, 400);
   }
 
-  const nextBucket =
-    body.bucket && ["top3", "inbox", "action"].includes(body.bucket)
-      ? body.bucket
-      : existing.bucket;
+  const nextBucket = normalizeTaskBucket(body.bucket, existing.bucket);
+  const nextDone = body.done !== undefined ? (body.done ? 1 : 0) : existing.done;
+  const needsTop3Slot = nextBucket === "top3" && nextDone === 0 && (existing.bucket !== "top3" || existing.done === 1);
 
-  const nextDone =
-    body.done !== undefined ? (body.done ? 1 : 0) : existing.done;
-
-  if (nextBucket === "top3" && nextDone === 0 && (existing.bucket !== "top3" || existing.done === 1)) {
-    const countRow = await c.env.DB.prepare(
-      "SELECT COUNT(*) as cnt FROM tasks WHERE bucket = 'top3' AND done = 0 AND id != ?"
-    )
-      .bind(id)
-      .first<{ cnt: number }>();
-    if ((countRow?.cnt ?? 0) >= 3) {
-      return c.json(
-        { error: "Today's Top 3 already has 3 active tasks. Complete or move one first!" },
-        400
-      );
-    }
+  if (needsTop3Slot && !(await hasTop3Capacity(c.env.DB, id))) {
+    return c.json({ error: TOP3_LIMIT_ERROR }, 400);
   }
 
-  const completedAt =
-    nextDone === 1
-      ? existing.completed_at ?? new Date().toISOString()
-      : null;
-
+  const completedAt = nextDone === 1 ? (existing.completed_at ?? new Date().toISOString()) : null;
   const updated = await c.env.DB.prepare(
     `UPDATE tasks
      SET title = ?, bucket = ?, done = ?, completed_at = ?
@@ -276,7 +276,9 @@ app.patch("/api/tasks/:id", async (c) => {
     .first<TaskRow>();
 
   return c.json({ task: updated });
-});
+}
+
+app.patch("/api/tasks/:id", updateTaskHandler);
 
 /**
  * Delete a task.
@@ -313,7 +315,27 @@ app.get("/api/links", async (c) => {
 /**
  * Add a new quick link or local PowerShell script launcher.
  */
-app.post("/api/links", async (c) => {
+function normalizeLinkPayload(body: {
+  label?: string;
+  url?: string;
+  kind?: "web" | "psrun";
+  icon?: string;
+  category?: string;
+}) {
+  const label = (body.label ?? "").trim();
+  const url = (body.url ?? "").trim();
+  const kind: "web" | "psrun" = body.kind === "psrun" ? "psrun" : "web";
+  const icon = (body.icon ?? (kind === "psrun" ? "⚡" : "🔗")).trim() || "🔗";
+  const category = (body.category ?? "Quick Links").trim() || "Quick Links";
+  const normalizedUrl =
+    kind === "psrun" && !url.startsWith("psrun://")
+      ? `psrun://${url.replace(/[^a-zA-Z0-9_-]/g, "")}`
+      : url;
+
+  return { label, url: normalizedUrl, kind, icon, category };
+}
+
+async function createLinkHandler(c: Context<{ Bindings: Env }>) {
   const body = await c.req.json<{
     label?: string;
     url?: string;
@@ -322,31 +344,23 @@ app.post("/api/links", async (c) => {
     category?: string;
   }>();
 
-  const label = (body.label ?? "").trim();
-  const url = (body.url ?? "").trim();
-  const kind = body.kind === "psrun" ? "psrun" : "web";
-  const icon = (body.icon ?? (kind === "psrun" ? "⚡" : "🔗")).trim() || "🔗";
-  const category = (body.category ?? "Quick Links").trim() || "Quick Links";
-
-  if (!label || !url) {
+  const payload = normalizeLinkPayload(body);
+  if (!payload.label || !payload.url) {
     return c.json({ error: "Label and URL/script ID are required" }, 400);
   }
-
-  const normalizedUrl =
-    kind === "psrun" && !url.startsWith("psrun://")
-      ? `psrun://${url.replace(/[^a-zA-Z0-9_-]/g, "")}`
-      : url;
 
   const link = await c.env.DB.prepare(
     `INSERT INTO links (label, url, kind, icon, category)
      VALUES (?, ?, ?, ?, ?)
      RETURNING id, label, url, kind, icon, category, sort_order, created_at`
   )
-    .bind(label, normalizedUrl, kind, icon, category)
+    .bind(payload.label, payload.url, payload.kind, payload.icon, payload.category)
     .first<LinkRow>();
 
   return c.json({ link }, 201);
-});
+}
+
+app.post("/api/links", createLinkHandler);
 
 /**
  * Delete a quick link.
@@ -653,7 +667,7 @@ app.get("/api/reading/schedule", async (c) => {
 /**
  * Book a suggested reading/audiobook slot onto Google Calendar via Apps Script bridge.
  */
-app.post("/api/reading/book-slot", async (c) => {
+async function bookReadingSlotHandler(c: Context<{ Bindings: Env }>) {
   const bridgeUrl = c.env.GMAIL_BRIDGE_URL;
   if (!bridgeUrl) {
     return c.json({ error: "Apps Script bridge not configured" }, 400);
@@ -684,7 +698,9 @@ app.post("/api/reading/book-slot", async (c) => {
     return c.json({ error: data.error || `Bridge returned HTTP ${resp.status}` }, 502);
   }
   return c.json({ ok: true });
-});
+}
+
+app.post("/api/reading/book-slot", bookReadingSlotHandler);
 
 // Fallback to Workers Static Assets for all non-API routes
 app.all("*", (c) => {
