@@ -12,4 +12,13 @@ coverage/
 !.vscode/extensions.json
 !.vscode/launch.json
 wrangler.toml
+.wrangler/
+apps/worker/.wrangler/
+.turbo/
 *.sqlite3
+.repowise/
+.codegraph/
+.superpowers/
+.claude/
+.vscode/mcp.json
+loop-test-verify.txt

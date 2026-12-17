@@ -1,34 +1,36 @@
 # FocusHub
 
-An ADHD Personal Dashboard built with modern tooling.
+An ADHD Personal Dashboard built on Cloudflare Workers, D1, and a lightweight TypeScript frontend.
 
 ## Tech Stack
 
 - **Monorepo**: pnpm workspaces + Turborepo
 - **Backend**: Cloudflare Workers (Hono)
-- **Frontend**: Astro + React
-- **Shared**: TypeScript packages for types, utilities, and UI components
+- **Frontend**: Vite + vanilla TypeScript + CSS
+- **Shared**: `@focushub/shared` (TypeScript domain/API types, constants, Zod validation schemas)
 - **Database**: Cloudflare D1 (SQLite)
-- **Auth**: Cloudflare Access / Custom JWT
+- **Auth**: Optional PIN session cookie (`adhd_dash_session`) when `DASHBOARD_PIN` is set
+- **Integrations**: Google Apps Script bridge (`gmail-bridge/Code.gs`) for Gmail & Calendar, plus `psrun://` local PowerShell launcher (`local-launcher/`)
 
 ## Project Structure
 
-```
+```text
 focushub/
 ├── apps/
-│   ├── worker/     # Cloudflare Worker API
-│   └── web/        # Astro frontend
-├── shared/         # Shared TypeScript packages
-│   ├── types/
-│   ├── utils/
-│   └── ui/
-├── tools/          # Build tools, scripts
-├── turbo.json      # Turborepo config
+│   ├── worker/         # Cloudflare Worker API (Hono + D1)
+│   └── web/            # Vite + vanilla TypeScript frontend
+├── shared/             # @focushub/shared (types, constants, Zod schemas)
+├── docs/               # Architecture, API, setup, deployment, and ADRs
+├── gmail-bridge/       # Google Apps Script bridge for Gmail & Calendar
+├── local-launcher/     # Local PowerShell psrun:// protocol handler
+├── turbo.json          # Turborepo pipeline config
 ├── pnpm-workspace.yaml
-└── package.json    # Root workspace
+└── package.json        # Root workspace
 ```
 
 ## Getting Started
+
+See [docs/setup.md](docs/setup.md) for full local setup, D1 migrations, and Apps Script bridge configuration.
 
 ### Prerequisites
 
@@ -44,29 +46,21 @@ pnpm install
 ### Development
 
 ```bash
-# Run all apps in dev mode
 pnpm dev
+```
 
-# Run specific app
+Or run a single workspace:
+
+```bash
 pnpm --filter @focushub/worker dev
 pnpm --filter @focushub/web dev
 ```
 
-### Build
+### Build, Test, Lint, & Typecheck
 
 ```bash
 pnpm build
-```
-
-### Testing
-
-```bash
 pnpm test
-```
-
-### Linting & Type Checking
-
-```bash
 pnpm lint
 pnpm typecheck
 ```
@@ -79,24 +73,18 @@ pnpm format
 
 ## Deployment
 
-### Worker (API)
+See [docs/deployment.md](docs/deployment.md) for Cloudflare Workers secrets, environments (`preview` / `production`), and GitHub Actions CI/CD.
 
 ```bash
 pnpm --filter @focushub/worker deploy
-```
-
-### Web (Frontend)
-
-```bash
-pnpm --filter @focushub/web deploy
 ```
 
 ## Git Hooks
 
 This project uses Husky for git hooks:
 
-- **pre-commit**: Runs lint-staged (Prettier + ESLint)
-- **commit-msg**: Validates commit messages with commitlint (Conventional Commits)
+- **pre-commit**: Runs `lint-staged` (Prettier + ESLint)
+- **commit-msg**: Validates commit messages with `commitlint` (Conventional Commits)
 
 ## Contributing
 
@@ -108,4 +96,4 @@ This project uses Husky for git hooks:
 
 ## License
 
-MIT
+[MIT](LICENSE)

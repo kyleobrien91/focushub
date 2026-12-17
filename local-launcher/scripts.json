@@ -1,10 +1,10 @@
 {
   "cleanup": {
-    "path": "C:\\Users\\user\\Development\\focushub\\local-launcher\\examples\\Sample-Script.ps1",
+    "path": "C:\\path\\to\\focushub\\local-launcher\\examples\\Sample-Script.ps1",
     "pauseAfterRun": true
   },
   "sync-dev": {
-    "path": "C:\\Users\\user\\Development\\focushub\\local-launcher\\examples\\Sample-Script.ps1",
+    "path": "C:\\path\\to\\focushub\\local-launcher\\examples\\Sample-Script.ps1",
     "pauseAfterRun": true
   }
 }
